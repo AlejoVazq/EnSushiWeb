@@ -175,7 +175,7 @@ ipcMain.handle('auth:login', async (_event, username: string, password: string) 
 
 ipcMain.handle('auth:logout', () => setToken(null));
 
-const API_METHODS: readonly ApiMethod[] = ['GET', 'POST', 'PATCH', 'DELETE'];
+const API_METHODS: readonly ApiMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 ipcMain.handle('api:request', async (_event, method: ApiMethod, path: string, body?: unknown) => {
   // Only the shop's own endpoints

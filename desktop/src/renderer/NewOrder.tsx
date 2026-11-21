@@ -9,7 +9,7 @@ import type {
   StaffOrder,
 } from '../../../src/types/pedidos';
 import type { ApiResponse } from '../shared/bridge';
-import { DELIVERY_LABELS, formatPrice, PAYMENT_LABELS } from '../shared/textos';
+import { DELIVERY_LABELS, formatPhone, formatPrice, PAYMENT_LABELS } from '../shared/textos';
 
 import { Icon } from './ui';
 
@@ -31,6 +31,32 @@ interface DraftLine {
 
 const BOX_TAB = 'box';
 
+/** Same key for the same line, whether it's added now or comes from a saved order */
+const lineKey = (ref: ManualLineRef): string => {
+  switch (ref.kind) {
+    case 'box':
+      return `box:${ref.size}:${JSON.stringify(Object.entries(ref.steps).sort(([a], [b]) => a.localeCompare(b)))}`;
+    case 'extra':
+      return `extra:${ref.itemId}`;
+    case 'product':
+      return `product:${ref.productId}:${ref.pieces ?? ''}:${ref.optionId ?? ''}`;
+  }
+};
+
+/** The lines of a saved order back into the draft: names and prices as they were saved, the server prices them again */
+const linesOf = (order: StaffOrder): DraftLine[] =>
+  (order.items ?? []).map(({ quantity, ...ref }, index) => {
+    const saved = order.lines[index];
+    return {
+      key: lineKey(ref),
+      name: saved?.name ?? 'Producto',
+      detail: saved?.detail ?? null,
+      unitPrice: saved && saved.quantity > 0 ? Math.round(saved.subtotal / saved.quantity) : 0,
+      quantity,
+      ref,
+    };
+  });
+
 const sold = (
   <span className="tag out" style={{ marginLeft: 10 }}>
     Agotado hoy
@@ -39,7 +65,7 @@ const sold = (
 
 interface BoxBuilderProps {
   catalog: StaffCatalog;
-  onAdd: (line: Omit<DraftLine, 'quantity'>) => void;
+  onAdd: (line: Omit<DraftLine, 'quantity' | 'key'>) => void;
 }
 
 /** Arma tu combo: the same sizes and combinations as the web, which the server checks again */
@@ -70,7 +96,6 @@ function BoxBuilder({ catalog, onAdd }: BoxBuilderProps) {
     if (!size) return;
     const orderedSteps = Object.fromEntries(chosen.map((item) => [item.id, steps[item.id] ?? 0]));
     onAdd({
-      key: `box:${size.id}:${JSON.stringify(orderedSteps)}`,
       name: `${boxName} · ${size.name}`,
       detail: chosen.map((item) => `${item.name} ${item.step * (steps[item.id] ?? 0)}`).join(', '),
       unitPrice: chosen.reduce((sum, item) => sum + item.price * (steps[item.id] ?? 0), 0),
@@ -139,25 +164,28 @@ function BoxBuilder({ catalog, onAdd }: BoxBuilderProps) {
 interface NewOrderProps {
   /** Kept mounted while hidden, so answering another order doesn't lose what was being loaded */
   visible: boolean;
+  /** A saved order loaded by hand, to change it while it's still "nuevo"; without it, a new one */
+  editing?: StaffOrder;
+  /** Saved: the new order, or the edited one */
   onCreated: (order: StaffOrder) => void;
   onCancel: () => void;
 }
 
 /** An order that came by WhatsApp, loaded by hand. It's saved as "nuevo": time, message and comanda follow as with any other. */
-export function NewOrder({ visible, onCreated, onCancel }: NewOrderProps) {
+export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProps) {
   const [catalog, setCatalog] = useState<StaffCatalog | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [tab, setTab] = useState<string>(BOX_TAB);
-  const [lines, setLines] = useState<DraftLine[]>([]);
+  const [lines, setLines] = useState<DraftLine[]>(() => (editing ? linesOf(editing) : []));
 
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [delivery, setDelivery] = useState<ManualOrderInput['deliveryMethod']>(null);
-  const [address, setAddress] = useState('');
-  const [payment, setPayment] = useState<ManualOrderInput['paymentMethod']>(null);
-  const [notes, setNotes] = useState('');
-  const [codeInput, setCodeInput] = useState('');
-  const [code, setCode] = useState('');
+  const [name, setName] = useState(editing?.customerName ?? '');
+  const [phone, setPhone] = useState(editing ? formatPhone(editing.phone) : '');
+  const [delivery, setDelivery] = useState<ManualOrderInput['deliveryMethod']>(editing?.deliveryMethod ?? null);
+  const [address, setAddress] = useState(editing?.address ?? '');
+  const [payment, setPayment] = useState<ManualOrderInput['paymentMethod']>(editing?.paymentMethod ?? null);
+  const [notes, setNotes] = useState(editing?.notes ?? '');
+  const [codeInput, setCodeInput] = useState(editing?.discountCode ?? '');
+  const [code, setCode] = useState(editing?.discountCode ?? '');
 
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -203,12 +231,14 @@ export function NewOrder({ visible, onCreated, onCancel }: NewOrderProps) {
     };
   }, [items, delivery, code]);
 
-  const addLine = (line: Omit<DraftLine, 'quantity'>) =>
+  const addLine = (added: Omit<DraftLine, 'quantity' | 'key'>) => {
+    const line = { ...added, key: lineKey(added.ref) };
     setLines((prev) =>
       prev.some((other) => other.key === line.key)
         ? prev.map((other) => (other.key === line.key ? { ...other, quantity: other.quantity + 1 } : other))
         : [...prev, { ...line, quantity: 1 }],
     );
+  };
 
   const changeQuantity = (key: string, delta: number) =>
     setLines((prev) => prev.map((line) => (line.key === key ? { ...line, quantity: line.quantity + delta } : line)).filter((line) => line.quantity > 0));
@@ -226,9 +256,11 @@ export function NewOrder({ visible, onCreated, onCancel }: NewOrderProps) {
     setSaving(true);
     setSaveError(null);
     const input: ManualOrderInput = { name, phone, deliveryMethod: delivery, address, paymentMethod: payment, notes, discountCode: code, items };
-    const response = await window.ensushi.api('POST', '/api/local/pedidos', input);
+    const response = editing
+      ? await window.ensushi.api('PUT', `/api/local/pedidos/${editing.id}`, input)
+      : await window.ensushi.api('POST', '/api/local/pedidos', input);
     setSaving(false);
-    if (response.status === 201) onCreated(response.data as StaffOrder);
+    if (response.status === (editing ? 200 : 201)) onCreated(response.data as StaffOrder);
     else setSaveError(errorOf(response, 'No se pudo guardar el pedido.'));
   };
 
@@ -246,8 +278,12 @@ export function NewOrder({ visible, onCreated, onCancel }: NewOrderProps) {
     <div className="page" style={{ maxWidth: 1240 }}>
       <div className="page-head">
         <div>
-          <h1>Nuevo pedido</h1>
-          <p className="muted">Para los que piden por WhatsApp. Después de guardarlo le ponés la hora y se confirma como cualquier otro.</p>
+          <h1>{editing ? `Editar pedido #${editing.number}` : 'Nuevo pedido'}</h1>
+          <p className="muted">
+            {editing
+              ? 'Cambiá lo que te pida el cliente y guardá: el total se calcula de nuevo. Podés volver a editarlo hasta confirmarlo.'
+              : 'Para los que piden por WhatsApp. Después de guardarlo le ponés la hora y se confirma como cualquier otro. Hasta confirmarlo lo podés editar.'}
+          </p>
         </div>
       </div>
       <div className="new-order">
@@ -282,7 +318,6 @@ export function NewOrder({ visible, onCreated, onCancel }: NewOrderProps) {
                             disabled={item.soldOut}
                             onClick={() =>
                               addLine({
-                                key: JSON.stringify(choice.line),
                                 name: choice.label ? `${item.name} · ${choice.label}` : item.name,
                                 detail: null,
                                 unitPrice: choice.price,
@@ -419,12 +454,14 @@ export function NewOrder({ visible, onCreated, onCancel }: NewOrderProps) {
 
             <div style={{ display: 'grid', gap: 8 }}>
               <button className="btn primary" style={{ minHeight: 52 }} disabled={missing.length > 0 || !quote || saving} onClick={() => void save()}>
-                {saving ? 'Guardando…' : quote ? `Guardar pedido · ${formatPrice(quote.total)}` : 'Guardar pedido'}
+                {saving
+                  ? 'Guardando…'
+                  : `${editing ? 'Guardar cambios' : 'Guardar pedido'}${quote ? ` · ${formatPrice(quote.total)}` : ''}`}
               </button>
               {missing.length > 0 && <p className="muted small">Falta: {missing.join(', ')}.</p>}
               {saveError && <p className="error">{saveError}</p>}
               <button className="btn ghost" onClick={onCancel}>
-                Empezar de nuevo
+                {editing ? 'Volver sin guardar' : 'Empezar de nuevo'}
               </button>
             </div>
           </section>

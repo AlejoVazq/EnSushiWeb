@@ -149,4 +149,10 @@ export const MIGRATIONS: readonly string[] = [
     updated_at timestamptz NOT NULL DEFAULT now()
   );
   `,
+
+  // 10 — orders loaded by hand keep their lines as menu references (ManualOrderLine[]), so the app can edit them
+  // while the customer keeps answering; null for the site's orders and for the ones loaded before
+  `
+  ALTER TABLE orders ADD COLUMN items jsonb;
+  `,
 ];

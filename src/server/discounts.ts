@@ -65,11 +65,18 @@ export type ServerCodeCheck = { ok: true; definition: DiscountCode } | { ok: fal
  * A typed code against the database: null if it isn't there (it may still be one of the site's own codes).
  * Dates are checked later by lookUpCode, like any other code; here, paused codes and use limits.
  */
-export const checkServerCode = async (input: string, customerId: string | null): Promise<ServerCodeCheck | null> => {
+export const checkServerCode = async (
+  input: string,
+  customerId: string | null,
+  /** An order being edited: it doesn't count as a use of its own code */
+  exceptOrderId?: string,
+): Promise<ServerCodeCheck | null> => {
   const code = normalizeCode(input);
   if (!code) return null;
   const db = await getDb();
-  const [row] = await db.query<CodeRow>(`SELECT c.*, (${USES}) AS uses FROM discount_codes c WHERE c.code = $1`, [code]);
+  const [row] = exceptOrderId
+    ? await db.query<CodeRow>(`SELECT c.*, (${USES} AND o.id <> $2) AS uses FROM discount_codes c WHERE c.code = $1`, [code, exceptOrderId])
+    : await db.query<CodeRow>(`SELECT c.*, (${USES}) AS uses FROM discount_codes c WHERE c.code = $1`, [code]);
   if (!row) return null;
   if (!row.active) return { ok: false, error: 'Ese código ya no está activo.' };
   if (row.max_uses !== null && (row.uses ?? 0) >= row.max_uses) {

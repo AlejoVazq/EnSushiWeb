@@ -9,7 +9,7 @@ import { formatList } from '@/lib/format';
 import { normalizePhone } from '@/lib/phone';
 import { checkSchedule, getScheduleStatus } from '@/lib/schedule';
 import type { CartItem, DiscountCode, OrderDetails } from '@/types';
-import type { CustomerOrder, OrderLineSnapshot, OrderStatus, StaffOrder } from '@/types/pedidos';
+import type { CustomerOrder, ManualOrderLine, OrderLineSnapshot, OrderStatus, StaffOrder } from '@/types/pedidos';
 
 import { getDb } from './db';
 import { checkServerCode } from './discounts';
@@ -44,22 +44,34 @@ export const soldOutError = (items: readonly CartItem[], soldOutIds: readonly st
 export const usedCodeOf = (order: OrderDetails, code: string): string | null =>
   order.discount?.label === normalizeCode(code) ? order.discount.label : null;
 
-/** Saves the order with its lines as text and prices of this moment (the menu can change later) */
-export const insertOrder = async (
-  order: OrderDetails,
-  who: { customerId: string | null; phone: string; email: string | null; usedCode: string | null; guest?: boolean },
-): Promise<OrderRow> => {
-  const lines: OrderLineSnapshot[] = order.items.map((item) => ({
+/** The lines as text and prices of this moment (the menu can change later) */
+export const snapshotLines = (order: OrderDetails): OrderLineSnapshot[] =>
+  order.items.map((item) => ({
     quantity: item.quantity,
     name: getLineName(item),
     detail: getLineDetail(item),
     subtotal: lineSubtotal(item),
   }));
+
+/** Saves the order with its lines as text and prices of this moment (the menu can change later) */
+export const insertOrder = async (
+  order: OrderDetails,
+  who: {
+    customerId: string | null;
+    phone: string;
+    email: string | null;
+    usedCode: string | null;
+    guest?: boolean;
+    /** Orders loaded by hand: their lines as menu references, to edit them later */
+    items?: ManualOrderLine[];
+  },
+): Promise<OrderRow> => {
+  const lines = snapshotLines(order);
   const db = await getDb();
   const [row] = await db.query<OrderRow>(
     `INSERT INTO orders (id, customer_id, customer_name, phone, email, delivery_method, address, payment_method,
-       lines, subtotal, discount_label, discount_amount, delivery_fee, total, discount_code, notes, guest)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       lines, subtotal, discount_label, discount_amount, delivery_fee, total, discount_code, notes, guest, items)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      RETURNING *`,
     [
       randomUUID(),
@@ -79,6 +91,7 @@ export const insertOrder = async (
       who.usedCode,
       order.notes || null,
       who.guest ?? false,
+      who.items ? JSON.stringify(who.items) : null,
     ],
   );
   if (!row) throw new Error('El pedido no se guardó.');
@@ -200,7 +213,12 @@ export interface OrderRow {
   driver_float: number | null;
   driver_returned: number | null;
   guest: boolean;
+  discount_code: string | null;
+  items: ManualOrderLine[] | string | null;
 }
+
+/** pg parses jsonb; keep working if a driver hands it back as text */
+const jsonColumn = <T>(value: T | string): T => (typeof value === 'string' ? (JSON.parse(value) as T) : value);
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 
@@ -218,8 +236,9 @@ export const toStaffOrder = (row: OrderRow): StaffOrder => ({
   paymentMethod: row.payment_method,
   cashAmount: row.cash_amount,
   notes: row.notes,
-  // pg parses jsonb; keep working if a driver hands it back as text
-  lines: typeof row.lines === 'string' ? (JSON.parse(row.lines) as OrderLineSnapshot[]) : row.lines,
+  lines: jsonColumn(row.lines),
+  items: row.customer_id === null && !row.guest && row.items !== null ? jsonColumn(row.items) : null,
+  discountCode: row.discount_code,
   subtotal: row.subtotal,
   discountLabel: row.discount_label,
   discountAmount: row.discount_amount,

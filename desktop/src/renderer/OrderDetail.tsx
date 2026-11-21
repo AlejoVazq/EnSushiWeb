@@ -97,10 +97,12 @@ interface OrderDetailProps {
   /** Delivery drivers to suggest */
   drivers: readonly string[];
   onUpdated: (order: StaffOrder) => void;
+  /** Orders loaded by hand, while still "nuevo": open them to change them */
+  onEdit: () => void;
 }
 
 /** The comanda, and the answer: an approximate time (confirm) or a reason (reject), then WhatsApp */
-export function OrderDetail({ order, settings, now, drivers, onUpdated }: OrderDetailProps) {
+export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit }: OrderDetailProps) {
   // Empty until the person answering sets it: the app never picks the time on its own
   const [eta, setEta] = useState(order.eta ?? '');
   // Which quick button set the time, to show it pressed (null once the time is typed by hand)
@@ -221,6 +223,11 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated }: OrderD
           {order.manual && <span className="tag quiet">Cargado a mano</span>}
           <div className="end">
             {order.printedAt && <span className="muted small num">Impresa {formatTime(order.printedAt)}</span>}
+            {order.manual && order.status === 'nuevo' && order.items && (
+              <button className="btn" onClick={onEdit}>
+                Editar
+              </button>
+            )}
             <button
               className="btn"
               onClick={() => void print(order)}

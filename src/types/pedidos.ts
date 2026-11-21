@@ -55,6 +55,13 @@ export interface StaffOrder {
   /** The customer's notes for the kitchen ("la hamburguesa sin palta") */
   notes: string | null;
   lines: OrderLineSnapshot[];
+  /**
+   * Orders loaded by hand: the same lines as menu references, in the same order as `lines`, to edit the order
+   * while it's still "nuevo". null for the site's orders and for the ones loaded before this existed.
+   */
+  items: ManualOrderLine[] | null;
+  /** The discount code the order used (normalized), null if none */
+  discountCode: string | null;
   subtotal: number;
   discountLabel: string | null;
   discountAmount: number;
@@ -119,7 +126,7 @@ export type ManualLineRef =
 
 export type ManualOrderLine = ManualLineRef & { quantity: number };
 
-/** POST /api/local/pedidos */
+/** POST /api/local/pedidos, and PUT /api/local/pedidos/[id] to edit one that's still "nuevo" */
 export interface ManualOrderInput {
   name: string;
   /** However it was typed; the server normalizes it */

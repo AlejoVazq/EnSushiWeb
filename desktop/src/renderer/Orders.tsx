@@ -80,6 +80,10 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [panel, setPanel] = useState<Panel>('pedidos');
   // Changing it starts the new order over
   const [newOrderKey, setNewOrderKey] = useState(0);
+  // An order loaded by hand being changed. While shown it takes the list's place; it stays mounted when another
+  // order is opened (from a band or the kitchen), so the changes aren't lost: "Editar" brings them back
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editorShown, setEditorShown] = useState(false);
   const [menu, setMenu] = useState<StaffMenu | null>(null);
   const [menuError, setMenuError] = useState<string | null>(null);
   const [connection, setConnection] = useState<string | null>(null);
@@ -208,10 +212,19 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
 
   /** From a band, the kitchen or a new order: always one of today's */
   const openOrder = (id: string) => {
+    setEditorShown(false);
     setPastDay(null);
     setSelectedId(id);
     setPanel('pedidos');
     document.title = 'EnSushi Local';
+  };
+
+  /** An edited order was saved: back to it, with the new total */
+  const orderEdited = (edited: StaffOrder) => {
+    replaceOrder(edited);
+    setEditingId(null);
+    setEditorShown(false);
+    openOrder(edited.id);
   };
 
   /** A new order was saved: on to giving it a time, like any other */
@@ -230,6 +243,9 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const shownOthers = shown.filter((order) => order.status !== 'nuevo');
   const sequence = [...shownPending, ...shownOthers];
   const selected = shown.find((order) => order.id === selectedId) ?? null;
+  // Only today's, and only while nobody answered it
+  const editing = orders.find((order) => order.id === editingId && order.status === 'nuevo' && order.items) ?? null;
+  const showEditor = panel === 'pedidos' && editorShown && editing !== null;
   const shownConfirmed = shown.filter((order) => order.status === 'confirmado');
   const confirmedTotal = shownConfirmed.reduce((sum, order) => sum + order.total, 0);
   // Tonight's drivers first, then the usual ones
@@ -243,7 +259,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
 
   // ↑ ↓ move through the list (pending first, as shown)
   useEffect(() => {
-    if (panel !== 'pedidos') return;
+    if (panel !== 'pedidos' || showEditor) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
       if (event.ctrlKey || event.altKey || event.metaKey || isTyping(event.target)) return;
@@ -306,7 +322,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
     );
   };
 
-  const showPendingBand = panel !== 'pedidos' && pending.length > 0;
+  const showPendingBand = (panel !== 'pedidos' || showEditor) && pending.length > 0;
   const showPausedBand = panel !== 'menu' && menu?.ordersPaused === true;
 
   return (
@@ -388,7 +404,21 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
           <div hidden={panel !== 'nuevo'}>
             <NewOrder key={newOrderKey} visible={panel === 'nuevo'} onCreated={orderCreated} onCancel={() => setNewOrderKey((key) => key + 1)} />
           </div>
-          {panel === 'pedidos' && (
+          {editing && (
+            <div hidden={!showEditor}>
+              <NewOrder
+                key={`editar-${editing.id}`}
+                visible={showEditor}
+                editing={editing}
+                onCreated={orderEdited}
+                onCancel={() => {
+                  setEditingId(null);
+                  setEditorShown(false);
+                }}
+              />
+            </div>
+          )}
+          {panel === 'pedidos' && !showEditor && (
             <div className="split">
               <section className="list" aria-label="Lista de pedidos">
                 <header>
@@ -447,7 +477,18 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                 )}
               </section>
               {selected ? (
-                <OrderDetail key={selected.id} order={selected} settings={settings} now={now} drivers={drivers} onUpdated={replaceOrder} />
+                <OrderDetail
+                  key={selected.id}
+                  order={selected}
+                  settings={settings}
+                  now={now}
+                  drivers={drivers}
+                  onUpdated={replaceOrder}
+                  onEdit={() => {
+                    setEditingId(selected.id);
+                    setEditorShown(true);
+                  }}
+                />
               ) : (
                 <div className="center-screen">
                   <p className="muted" style={{ textAlign: 'center' }}>
