@@ -97,7 +97,7 @@ interface OrderDetailProps {
   /** Delivery drivers to suggest */
   drivers: readonly string[];
   onUpdated: (order: StaffOrder) => void;
-  /** Orders loaded by hand, while still "nuevo": open them to change them */
+  /** Any order not rejected: open it to change it */
   onEdit: () => void;
 }
 
@@ -223,7 +223,7 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit }
           {order.manual && <span className="tag quiet">Cargado a mano</span>}
           <div className="end">
             {order.printedAt && <span className="muted small num">Impresa {formatTime(order.printedAt)}</span>}
-            {order.manual && order.status === 'nuevo' && order.items && (
+            {order.status !== 'rechazado' && (
               <button className="btn" onClick={onEdit}>
                 Editar
               </button>
@@ -302,6 +302,16 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit }
                 <td />
                 <td>Envío</td>
                 <td className="amt">{formatPrice(order.deliveryFee)}</td>
+              </tr>
+            )}
+            {order.adjustment !== 0 && (
+              <tr className="sub">
+                <td />
+                <td>Ajuste a mano</td>
+                <td className="amt">
+                  {order.adjustment > 0 ? '+' : '−'}
+                  {formatPrice(Math.abs(order.adjustment))}
+                </td>
               </tr>
             )}
             <tr className="total">

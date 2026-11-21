@@ -219,12 +219,12 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
     document.title = 'EnSushi Local';
   };
 
-  /** An edited order was saved: back to it, with the new total */
+  /** An edited order was saved: back to it (on the day being looked at), with the new total */
   const orderEdited = (edited: StaffOrder) => {
     replaceOrder(edited);
     setEditingId(null);
     setEditorShown(false);
-    openOrder(edited.id);
+    setSelectedId(edited.id);
   };
 
   /** A new order was saved: on to giving it a time, like any other */
@@ -244,7 +244,9 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const sequence = [...shownPending, ...shownOthers];
   const selected = shown.find((order) => order.id === selectedId) ?? null;
   // Only today's, and only while nobody answered it
-  const editing = orders.find((order) => order.id === editingId && order.status === 'nuevo' && order.items) ?? null;
+  // Any day's (to fix one from the list being looked at), while it isn't rejected
+  const editing =
+    [...orders, ...(pastOrders ?? [])].find((order) => order.id === editingId && order.status !== 'rechazado') ?? null;
   const showEditor = panel === 'pedidos' && editorShown && editing !== null;
   const shownConfirmed = shown.filter((order) => order.status === 'confirmado');
   const confirmedTotal = shownConfirmed.reduce((sum, order) => sum + order.total, 0);

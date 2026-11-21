@@ -155,4 +155,10 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE orders ADD COLUMN items jsonb;
   `,
+
+  // 11 — any order can be edited from the app, also with lines typed by hand and a total typed by hand: what that
+  // total differs from the computed one (subtotal − discount + delivery)
+  `
+  ALTER TABLE orders ADD COLUMN adjustment integer NOT NULL DEFAULT 0;
+  `,
 ];

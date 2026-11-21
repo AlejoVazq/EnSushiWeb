@@ -128,9 +128,10 @@ export const comandaHtml = (order: StaffOrder, paperWidth: number): string => {
     <hr>
     ${lines}
     <hr>
-    ${order.discountAmount > 0 || order.deliveryFee > 0 ? row('Subtotal', formatPrice(order.subtotal)) : ''}
+    ${order.discountAmount > 0 || order.deliveryFee > 0 || order.adjustment !== 0 ? row('Subtotal', formatPrice(order.subtotal)) : ''}
     ${order.discountAmount > 0 ? row(`Descuento (${e(order.discountLabel ?? '')})`, `-${formatPrice(order.discountAmount)}`) : ''}
     ${order.deliveryFee > 0 ? row('Envío', formatPrice(order.deliveryFee)) : ''}
+    ${order.adjustment !== 0 ? row('Ajuste', `${order.adjustment > 0 ? '+' : '-'}${formatPrice(Math.abs(order.adjustment))}`) : ''}
     <div class="row big"><span>Total</span><span>${formatPrice(order.total)}</span></div>
   </body></html>`;
 };

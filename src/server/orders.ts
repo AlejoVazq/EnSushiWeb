@@ -44,14 +44,63 @@ export const soldOutError = (items: readonly CartItem[], soldOutIds: readonly st
 export const usedCodeOf = (order: OrderDetails, code: string): string | null =>
   order.discount?.label === normalizeCode(code) ? order.discount.label : null;
 
-/** The lines as text and prices of this moment (the menu can change later) */
-export const snapshotLines = (order: OrderDetails): OrderLineSnapshot[] =>
-  order.items.map((item) => ({
-    quantity: item.quantity,
-    name: getLineName(item),
-    detail: getLineDetail(item),
-    subtotal: lineSubtotal(item),
-  }));
+/** A line as text and prices of this moment (the menu can change later) */
+export const snapshotLine = (item: CartItem): OrderLineSnapshot => ({
+  quantity: item.quantity,
+  name: getLineName(item),
+  detail: getLineDetail(item),
+  subtotal: lineSubtotal(item),
+});
+
+/** Lines typed by hand: limits of what the app can send */
+export const CUSTOM_NAME_MAX = 80;
+export const CUSTOM_DETAIL_MAX = 160;
+const MAX_LINE_QUANTITY = 999;
+
+/**
+ * A line as it's saved to edit the order later: only the fields of its kind (the request may carry more).
+ * Menu lines are checked against the menu elsewhere (readItems); here only their shape.
+ */
+export const toManualLine = (raw: unknown, allowCustom: boolean): ManualOrderLine | null => {
+  if (!isRecord(raw) || typeof raw.quantity !== 'number' || !Number.isInteger(raw.quantity)) return null;
+  const { quantity } = raw;
+  if (quantity < 1 || quantity > MAX_LINE_QUANTITY) return null;
+  switch (raw.kind) {
+    case 'box':
+      return typeof raw.size === 'string' && isRecord(raw.steps)
+        ? {
+            kind: 'box',
+            size: raw.size,
+            steps: Object.fromEntries(Object.entries(raw.steps).filter((entry): entry is [string, number] => typeof entry[1] === 'number')),
+            quantity,
+          }
+        : null;
+    case 'extra':
+      return typeof raw.itemId === 'string' ? { kind: 'extra', itemId: raw.itemId, quantity } : null;
+    case 'custom': {
+      if (!allowCustom) return null;
+      const name = text(raw.name, CUSTOM_NAME_MAX).trim();
+      const detail = text(raw.detail, CUSTOM_DETAIL_MAX).trim();
+      const { price } = raw;
+      if (!name || typeof price !== 'number' || !Number.isInteger(price) || price < 0 || price > MAX_CASH) return null;
+      return { kind: 'custom', name, detail: detail || null, price, quantity };
+    }
+    // Carts saved before boxes existed have no kind: they're product lines
+    case 'product':
+    case undefined:
+      return typeof raw.productId === 'string'
+        ? {
+            kind: 'product',
+            productId: raw.productId,
+            ...(typeof raw.pieces === 'number' && { pieces: raw.pieces }),
+            ...(typeof raw.optionId === 'string' && { optionId: raw.optionId }),
+            quantity,
+          }
+        : null;
+    default:
+      return null;
+  }
+};
 
 /** Saves the order with its lines as text and prices of this moment (the menu can change later) */
 export const insertOrder = async (
@@ -66,7 +115,7 @@ export const insertOrder = async (
     items?: ManualOrderLine[];
   },
 ): Promise<OrderRow> => {
-  const lines = snapshotLines(order);
+  const lines = order.items.map(snapshotLine);
   const db = await getDb();
   const [row] = await db.query<OrderRow>(
     `INSERT INTO orders (id, customer_id, customer_name, phone, email, delivery_method, address, payment_method,
@@ -166,6 +215,8 @@ export const createOrderFromRequest = async (
 
   const order = createOrder(form, items, date, extraCodes);
   if (!order) return { ok: false, status: 400, error: 'Pedido inválido.' };
+  // Kept as menu references too, so the shop's app can edit the order
+  const refs = body.items.map((raw) => toManualLine(raw, false));
   // The code, only if it's the discount the order ended up with (a special day can save more)
   const usedCode = usedCodeOf(order, form.discountCode);
 
@@ -180,7 +231,14 @@ export const createOrderFromRequest = async (
     return { ok: false, status: 429, error: 'Ya tenés pedidos esperando confirmación. Esperá la respuesta del local.' };
   }
 
-  const row = await insertOrder(order, { customerId, phone, email, usedCode, guest });
+  const row = await insertOrder(order, {
+    customerId,
+    phone,
+    email,
+    usedCode,
+    guest,
+    ...(refs.every((ref) => ref !== null) && { items: refs.filter((ref): ref is ManualOrderLine => ref !== null) }),
+  });
   return { ok: true, id: row.id };
 };
 
@@ -213,6 +271,7 @@ export interface OrderRow {
   driver_float: number | null;
   driver_returned: number | null;
   guest: boolean;
+  adjustment: number;
   discount_code: string | null;
   items: ManualOrderLine[] | string | null;
 }
@@ -237,7 +296,8 @@ export const toStaffOrder = (row: OrderRow): StaffOrder => ({
   cashAmount: row.cash_amount,
   notes: row.notes,
   lines: jsonColumn(row.lines),
-  items: row.customer_id === null && !row.guest && row.items !== null ? jsonColumn(row.items) : null,
+  items: row.items === null ? null : jsonColumn(row.items),
+  adjustment: row.adjustment ?? 0,
   discountCode: row.discount_code,
   subtotal: row.subtotal,
   discountLabel: row.discount_label,

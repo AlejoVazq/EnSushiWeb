@@ -30,6 +30,13 @@ interface DraftLine {
 }
 
 const BOX_TAB = 'box';
+const CUSTOM_TAB = 'custom';
+
+/** Pesos as typed ("12.500", "$ 9000") → integer, or null if there's no number */
+const readPesos = (value: string): number | null => {
+  const digits = value.replace(/\D/g, '');
+  return digits ? Number(digits) : null;
+};
 
 /** Same key for the same line, whether it's added now or comes from a saved order */
 const lineKey = (ref: ManualLineRef): string => {
@@ -40,12 +47,26 @@ const lineKey = (ref: ManualLineRef): string => {
       return `extra:${ref.itemId}`;
     case 'product':
       return `product:${ref.productId}:${ref.pieces ?? ''}:${ref.optionId ?? ''}`;
+    case 'custom':
+      return `custom:${ref.name}:${ref.detail ?? ''}:${ref.price}`;
   }
 };
 
-/** The lines of a saved order back into the draft: names and prices as they were saved, the server prices them again */
-const linesOf = (order: StaffOrder): DraftLine[] =>
-  (order.items ?? []).map(({ quantity, ...ref }, index) => {
+/**
+ * The lines of a saved order back into the draft: names and prices as they were saved, the server prices them again.
+ * Orders saved before lines were kept as references come back as lines typed by hand, as they were printed.
+ */
+const linesOf = (order: StaffOrder): DraftLine[] => {
+  if (!order.items) {
+    return order.lines.map((saved) => {
+      const even = saved.quantity > 0 && saved.subtotal % saved.quantity === 0;
+      const quantity = even ? saved.quantity : 1;
+      const name = even ? saved.name : `${saved.quantity}x ${saved.name}`;
+      const ref: ManualLineRef = { kind: 'custom', name, detail: saved.detail, price: saved.subtotal / quantity };
+      return { key: lineKey(ref), name, detail: saved.detail, unitPrice: ref.price, quantity, ref };
+    });
+  }
+  return order.items.map(({ quantity, ...ref }, index) => {
     const saved = order.lines[index];
     return {
       key: lineKey(ref),
@@ -56,6 +77,81 @@ const linesOf = (order: StaffOrder): DraftLine[] =>
       ref,
     };
   });
+};
+
+interface CustomLineFormProps {
+  onAdd: (line: Omit<DraftLine, 'quantity' | 'key'>, quantity: number) => void;
+}
+
+/** Anything that isn't on the menu (or a menu thing with another price): name, detail and price as typed */
+function CustomLineForm({ onAdd }: CustomLineFormProps) {
+  const [name, setName] = useState('');
+  const [detail, setDetail] = useState('');
+  const [price, setPrice] = useState('');
+  const [quantity, setQuantity] = useState(1);
+  const pesos = readPesos(price);
+  const ready = name.trim().length > 0 && pesos !== null;
+
+  const add = () => {
+    if (!ready || pesos === null) return;
+    const ref: ManualLineRef = { kind: 'custom', name: name.trim(), detail: detail.trim() || null, price: pesos };
+    onAdd({ name: ref.name, detail: ref.detail, unitPrice: pesos, ref }, quantity);
+    setName('');
+    setDetail('');
+    setPrice('');
+    setQuantity(1);
+  };
+
+  return (
+    <form
+      style={{ display: 'grid', gap: 12 }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        add();
+      }}
+    >
+      <p className="muted small">
+        Lo que no está en el menú, o algo del menú con otro precio: piezas sueltas, un roll fuera de la caja, un cambio que pidió el
+        cliente. Va tal cual a la comanda y al total (sin descuentos).
+      </p>
+      <div className="field">
+        <label htmlFor="custom-name">Qué es</label>
+        <input id="custom-name" maxLength={80} placeholder="Roll New York 5 piezas" value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor="custom-detail">Detalle (opcional)</label>
+        <input id="custom-detail" maxLength={160} placeholder="sin queso" value={detail} onChange={(e) => setDetail(e.target.value)} />
+      </div>
+      <div className="inline">
+        <div className="field" style={{ flex: 1 }}>
+          <label htmlFor="custom-price">Precio de cada uno</label>
+          <input id="custom-price" inputMode="numeric" className="num" placeholder="$ 0" value={price} onChange={(e) => setPrice(e.target.value)} />
+        </div>
+        <div className="field">
+          <span className="label">Cantidad</span>
+          <span className="stepper">
+            <button type="button" className="btn sm icon-only" aria-label="Uno menos" disabled={quantity <= 1} onClick={() => setQuantity((q) => q - 1)}>
+              <Icon name="minus" size="sm" />
+            </button>
+            <span className="value">{quantity}</span>
+            <button type="button" className="btn sm icon-only" aria-label="Uno más" onClick={() => setQuantity((q) => q + 1)}>
+              <Icon name="plus" size="sm" />
+            </button>
+          </span>
+        </div>
+      </div>
+      <div className="inline">
+        <span className="num" style={{ flex: 1 }}>
+          {pesos !== null && quantity > 1 ? `${quantity} × ${formatPrice(pesos)} = ${formatPrice(pesos * quantity)}` : ''}
+        </span>
+        <button type="submit" className="btn primary" disabled={!ready}>
+          <Icon name="plus" size="sm" />
+          Sumar al pedido
+        </button>
+      </div>
+    </form>
+  );
+}
 
 const sold = (
   <span className="tag out" style={{ marginLeft: 10 }}>
@@ -186,6 +282,11 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
   const [notes, setNotes] = useState(editing?.notes ?? '');
   const [codeInput, setCodeInput] = useState(editing?.discountCode ?? '');
   const [code, setCode] = useState(editing?.discountCode ?? '');
+  // A total typed by hand (a deal, a fix): replaces the computed one; null = the computed one
+  const [totalOverride, setTotalOverride] = useState<number | null>(editing && editing.adjustment !== 0 ? editing.total : null);
+  const [totalInput, setTotalInput] = useState<string | null>(null);
+  // Confirmed orders: their time can change too
+  const [eta, setEta] = useState(editing?.eta ?? '');
 
   const [quote, setQuote] = useState<OrderQuote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -214,7 +315,8 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
     }
     let stale = false;
     const timer = window.setTimeout(() => {
-      void window.ensushi.api('POST', '/api/local/pedidos/presupuesto', { items, deliveryMethod: delivery, discountCode: code }).then((response) => {
+      const body = { items, deliveryMethod: delivery, discountCode: code, ...(editing && { orderId: editing.id }) };
+      void window.ensushi.api('POST', '/api/local/pedidos/presupuesto', body).then((response) => {
         if (stale) return;
         if (response.status === 200) {
           setQuote(response.data as OrderQuote);
@@ -229,14 +331,14 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
       stale = true;
       window.clearTimeout(timer);
     };
-  }, [items, delivery, code]);
+  }, [items, delivery, code, editing]);
 
-  const addLine = (added: Omit<DraftLine, 'quantity' | 'key'>) => {
+  const addLine = (added: Omit<DraftLine, 'quantity' | 'key'>, quantity = 1) => {
     const line = { ...added, key: lineKey(added.ref) };
     setLines((prev) =>
       prev.some((other) => other.key === line.key)
-        ? prev.map((other) => (other.key === line.key ? { ...other, quantity: other.quantity + 1 } : other))
-        : [...prev, { ...line, quantity: 1 }],
+        ? prev.map((other) => (other.key === line.key ? { ...other, quantity: other.quantity + quantity } : other))
+        : [...prev, { ...line, quantity }],
     );
   };
 
@@ -250,12 +352,24 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
     !delivery && 'entrega',
     delivery === 'delivery' && address.trim().length < 5 && 'dirección',
     !payment && 'pago',
+    editing?.status === 'confirmado' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(eta) && 'hora (HH:MM)',
   ].filter((part): part is string => Boolean(part));
 
   const save = async () => {
     setSaving(true);
     setSaveError(null);
-    const input: ManualOrderInput = { name, phone, deliveryMethod: delivery, address, paymentMethod: payment, notes, discountCode: code, items };
+    const input: ManualOrderInput = {
+      name,
+      phone,
+      deliveryMethod: delivery,
+      address,
+      paymentMethod: payment,
+      notes,
+      discountCode: code,
+      items,
+      totalOverride,
+      ...(editing?.status === 'confirmado' && { eta }),
+    };
     const response = editing
       ? await window.ensushi.api('PUT', `/api/local/pedidos/${editing.id}`, input)
       : await window.ensushi.api('POST', '/api/local/pedidos', input);
@@ -281,8 +395,10 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
           <h1>{editing ? `Editar pedido #${editing.number}` : 'Nuevo pedido'}</h1>
           <p className="muted">
             {editing
-              ? 'Cambiá lo que te pida el cliente y guardá: el total se calcula de nuevo. Podés volver a editarlo hasta confirmarlo.'
-              : 'Para los que piden por WhatsApp. Después de guardarlo le ponés la hora y se confirma como cualquier otro. Hasta confirmarlo lo podés editar.'}
+              ? editing.status === 'confirmado'
+                ? 'Ya está confirmado: después de guardar, volvé a imprimir la comanda y avisale al cliente con "Volver a abrir WhatsApp".'
+                : 'Cambiá lo que te pida el cliente y guardá: el total se calcula de nuevo. Lo podés editar las veces que quieras.'
+              : 'Para los que piden por WhatsApp. Después de guardarlo le ponés la hora y se confirma como cualquier otro. Lo podés editar cuando quieras.'}
           </p>
         </div>
       </div>
@@ -297,9 +413,14 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
                 {candidate.name}
               </button>
             ))}
+            <button className="choice" aria-pressed={tab === CUSTOM_TAB} onClick={() => setTab(CUSTOM_TAB)}>
+              <Icon name="plus" size="sm" />
+              Otra cosa
+            </button>
           </div>
 
-          {tab === BOX_TAB && <BoxBuilder catalog={catalog} onAdd={addLine} />}
+          {tab === BOX_TAB && <BoxBuilder catalog={catalog} onAdd={(line) => addLine(line)} />}
+          {tab === CUSTOM_TAB && <CustomLineForm onAdd={addLine} />}
           {group && (
             <table>
               <tbody>
@@ -376,14 +497,64 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
                       <td className="amt">{formatPrice(quote.deliveryFee)}</td>
                     </tr>
                   )}
+                  {totalOverride !== null && quote && (
+                    <tr className="sub">
+                      <td>Calculado {formatPrice(quote.total)} · ajuste a mano</td>
+                      <td className="amt">
+                        {totalOverride - quote.total >= 0 ? '+' : '−'}
+                        {formatPrice(Math.abs(totalOverride - quote.total))}
+                      </td>
+                    </tr>
+                  )}
                   <tr className="total">
-                    <td>Total</td>
-                    <td className="amt">{quote ? formatPrice(quote.total) : '—'}</td>
+                    <td>Total{totalOverride !== null ? ' (a mano)' : ''}</td>
+                    <td className="amt">{totalOverride !== null ? formatPrice(totalOverride) : quote ? formatPrice(quote.total) : '—'}</td>
                   </tr>
                 </tbody>
               </table>
             )}
             {quoteError && <p className="error">{quoteError}</p>}
+            {lines.length > 0 &&
+              (totalInput !== null ? (
+                <form
+                  className="inline nowrap"
+                  style={{ marginTop: 10 }}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const pesos = readPesos(totalInput);
+                    if (pesos === null) return;
+                    setTotalOverride(pesos);
+                    setTotalInput(null);
+                  }}
+                >
+                  <input
+                    aria-label="Total a mano"
+                    className="num"
+                    inputMode="numeric"
+                    autoFocus
+                    placeholder="$ 0"
+                    value={totalInput}
+                    onChange={(e) => setTotalInput(e.target.value)}
+                  />
+                  <button type="submit" className="btn primary" disabled={readPesos(totalInput) === null}>
+                    Usar este total
+                  </button>
+                  <button type="button" className="btn ghost" onClick={() => setTotalInput(null)}>
+                    Cancelar
+                  </button>
+                </form>
+              ) : (
+                <div className="inline" style={{ marginTop: 10 }}>
+                  <button className="btn sm" onClick={() => setTotalInput(String(totalOverride ?? quote?.total ?? ''))}>
+                    Cambiar el total
+                  </button>
+                  {totalOverride !== null && (
+                    <button className="btn sm ghost" onClick={() => setTotalOverride(null)}>
+                      Volver al calculado
+                    </button>
+                  )}
+                </div>
+              ))}
           </section>
 
           <section className="block">
@@ -423,6 +594,12 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
                 ))}
               </div>
             </div>
+            {editing?.status === 'confirmado' && (
+              <div className="field">
+                <label htmlFor="manual-eta">Sale aprox. a las</label>
+                <input id="manual-eta" className="num" placeholder="21:30" maxLength={5} value={eta} onChange={(e) => setEta(e.target.value)} />
+              </div>
+            )}
             <div className="field">
               <label htmlFor="manual-notes">Observaciones (opcional)</label>
               <input id="manual-notes" maxLength={200} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -456,7 +633,9 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
               <button className="btn primary" style={{ minHeight: 52 }} disabled={missing.length > 0 || !quote || saving} onClick={() => void save()}>
                 {saving
                   ? 'Guardando…'
-                  : `${editing ? 'Guardar cambios' : 'Guardar pedido'}${quote ? ` · ${formatPrice(quote.total)}` : ''}`}
+                  : `${editing ? 'Guardar cambios' : 'Guardar pedido'}${
+                      totalOverride !== null ? ` · ${formatPrice(totalOverride)}` : quote ? ` · ${formatPrice(quote.total)}` : ''
+                    }`}
               </button>
               {missing.length > 0 && <p className="muted small">Falta: {missing.join(', ')}.</p>}
               {saveError && <p className="error">{saveError}</p>}

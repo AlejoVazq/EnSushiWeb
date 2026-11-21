@@ -56,10 +56,12 @@ export interface StaffOrder {
   notes: string | null;
   lines: OrderLineSnapshot[];
   /**
-   * Orders loaded by hand: the same lines as menu references, in the same order as `lines`, to edit the order
-   * while it's still "nuevo". null for the site's orders and for the ones loaded before this existed.
+   * The same lines as menu references (or typed by hand), in the same order as `lines`, to edit the order. null for
+   * orders saved before this existed: those are edited with their lines as typed-by-hand ones.
    */
   items: ManualOrderLine[] | null;
+  /** What the total was changed by hand, on top of the computed one (−2000 = $ 2.000 less); 0 = none */
+  adjustment: number;
   /** The discount code the order used (normalized), null if none */
   discountCode: string | null;
   subtotal: number;
@@ -122,7 +124,9 @@ export interface StaffCashInput {
 export type ManualLineRef =
   | { kind: 'product'; productId: string; pieces?: number; optionId?: string }
   | { kind: 'extra'; itemId: string }
-  | { kind: 'box'; size: string; steps: Record<string, number> };
+  | { kind: 'box'; size: string; steps: Record<string, number> }
+  /** Anything typed by hand in the shop's app (not on the menu): its name, a detail and the unit price as typed */
+  | { kind: 'custom'; name: string; detail: string | null; price: number };
 
 export type ManualOrderLine = ManualLineRef & { quantity: number };
 
@@ -137,6 +141,10 @@ export interface ManualOrderInput {
   notes: string;
   discountCode: string;
   items: ManualOrderLine[];
+  /** The total typed by hand instead of the computed one (a deal, a fix); null = the computed one */
+  totalOverride: number | null;
+  /** Editing a confirmed order: its time can change too ("HH:MM") */
+  eta?: string;
 }
 
 /** POST /api/local/pedidos/presupuesto: an order's amounts as the server would save them */

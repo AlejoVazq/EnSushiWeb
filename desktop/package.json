@@ -1,7 +1,7 @@
 {
   "name": "ensushi-local",
   "productName": "EnSushi Local",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "App de escritorio del local: recibe los pedidos de la web, confirma horario o rechaza, e imprime la comanda.",
   "main": "dist/main.js",
