@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import type { StaffOrder, StaffOrderAction } from '../../../src/types/pedidos';
+import type { ClientSummary, StaffOrder, StaffOrderAction } from '../../../src/types/pedidos';
 import type { Settings } from '../shared/bridge';
 import {
   comandaHtml,
@@ -16,7 +16,7 @@ import {
 } from '../shared/textos';
 
 import { DeliveryBlock, DriversList } from './Delivery';
-import { Icon, isTyping, Kbd } from './ui';
+import { errorOf, Icon, isTyping, Kbd } from './ui';
 
 const QUICK_MINUTES = [15, 30, 45, 60] as const;
 const DISCARD_REASON = 'Cargado por error';
@@ -99,10 +99,12 @@ interface OrderDetailProps {
   onUpdated: (order: StaffOrder) => void;
   /** Any order not rejected: open it to change it */
   onEdit: () => void;
+  /** The saved client this order belongs to: open their page */
+  onOpenClient?: (clientId: string) => void;
 }
 
 /** The comanda, and the answer: an approximate time (confirm) or a reason (reject), then WhatsApp */
-export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit }: OrderDetailProps) {
+export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, onOpenClient }: OrderDetailProps) {
   // Empty until the person answering sets it: the app never picks the time on its own
   const [eta, setEta] = useState(order.eta ?? '');
   // Which quick button set the time, to show it pressed (null once the time is typed by hand)
@@ -115,6 +117,20 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit }
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [savingClient, setSavingClient] = useState(false);
+  const [clientError, setClientError] = useState<string | null>(null);
+
+  // Its name and phone become a saved client (their other orders with that phone too, on the next refresh)
+  const saveClient = async () => {
+    setSavingClient(true);
+    setClientError(null);
+    const response = await window.ensushi.api('POST', '/api/local/clientes', { name: order.customerName, phone: order.phone });
+    setSavingClient(false);
+    if (response.status === 201) {
+      const client = response.data as ClientSummary;
+      onUpdated({ ...order, clientId: client.id, clientName: client.name });
+    } else setClientError(errorOf(response, 'No se pudo guardar el cliente.'));
+  };
 
   const message = customMessage ?? (mode === 'confirmar' ? confirmMessage(order, eta, settings) : rejectMessage(order, reason));
   const decided = order.status !== 'nuevo';
@@ -249,6 +265,19 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit }
                 {formatPhone(order.phone)}
                 {order.email ? ` · ${order.email}` : ''}
               </small>
+              {order.clientId ? (
+                <button className="btn sm ghost client-link" onClick={() => order.clientId && onOpenClient?.(order.clientId)}>
+                  Cliente: {order.clientName}
+                  <Icon name="arrow" size="sm" />
+                </button>
+              ) : (
+                order.status !== 'rechazado' && (
+                  <button className="btn sm client-link" disabled={savingClient} onClick={() => void saveClient()}>
+                    {savingClient ? 'Guardando…' : 'Guardar como cliente'}
+                  </button>
+                )
+              )}
+              {clientError && <small className="error">{clientError}</small>}
             </dd>
           </div>
           <div>

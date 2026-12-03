@@ -6,6 +6,7 @@ import { formatPrice, formatTime } from '../shared/textos';
 import { formatDay, today } from '../shared/ventas';
 
 import { Cash } from './Cash';
+import { Clients } from './Clients';
 import { DiscountCodes } from './DiscountCodes';
 import { Kitchen, loadGone, saveGone, type GoneOrders } from './Kitchen';
 import { MenuToday, changeMenu } from './MenuToday';
@@ -48,7 +49,7 @@ const dayBefore = (day: string): string => new Date(Date.parse(`${day}T12:00:00Z
 const dayLabel = (day: string): string =>
   `${new Date(`${day}T12:00:00Z`).toLocaleDateString('es-AR', { weekday: 'short', timeZone: 'UTC' }).replace('.', '')} ${formatDay(day).slice(0, 5)}`;
 
-type Panel = 'pedidos' | 'cocina' | 'nuevo' | 'caja' | 'menu' | 'codigos' | 'ventas' | 'ajustes';
+type Panel = 'pedidos' | 'cocina' | 'nuevo' | 'caja' | 'menu' | 'codigos' | 'ventas' | 'clientes' | 'ajustes';
 
 const NAV: readonly { panel: Panel; label: string; icon: IconName }[] = [
   { panel: 'pedidos', label: 'Pedidos', icon: 'inbox' },
@@ -58,6 +59,7 @@ const NAV: readonly { panel: Panel; label: string; icon: IconName }[] = [
   { panel: 'menu', label: 'Menú de hoy', icon: 'utensils' },
   { panel: 'codigos', label: 'Códigos', icon: 'tag' },
   { panel: 'ventas', label: 'Ventas', icon: 'chart' },
+  { panel: 'clientes', label: 'Clientes', icon: 'users' },
   { panel: 'ajustes', label: 'Ajustes', icon: 'sliders' },
 ];
 
@@ -78,6 +80,8 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [pastOrders, setPastOrders] = useState<StaffOrder[] | null>(null);
   const [pastError, setPastError] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('pedidos');
+  // A client's page opened from an order (null = the list of clients)
+  const [clientId, setClientId] = useState<string | null>(null);
   // Changing it starts the new order over
   const [newOrderKey, setNewOrderKey] = useState(0);
   // An order loaded by hand being changed. While shown it takes the list's place; it stays mounted when another
@@ -335,7 +339,12 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
           {NAV.map((item) => (
             <div key={item.panel} style={{ display: 'contents' }}>
               {item.panel === 'caja' && <div className="sep" />}
-              <button className="nav" aria-current={panel === item.panel ? 'page' : undefined} onClick={() => setPanel(item.panel)}>
+              <button className="nav" aria-current={panel === item.panel ? 'page' : undefined} onClick={() => {
+                  setPanel(item.panel);
+                  // From the rail, Clientes always opens on the list
+                  if (item.panel === 'clientes') setClientId(null);
+                }}
+              >
                 <Icon name={item.icon} />
                 {item.label}
                 {item.panel === 'pedidos' && pending.length > 0 && (
@@ -490,6 +499,10 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                     setEditingId(selected.id);
                     setEditorShown(true);
                   }}
+                  onOpenClient={(id) => {
+                    setClientId(id);
+                    setPanel('clientes');
+                  }}
                 />
               ) : (
                 <div className="center-screen">
@@ -520,6 +533,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
           {panel === 'menu' && <MenuToday menu={menu} loadError={menuError} onChange={setMenu} />}
           {panel === 'codigos' && <DiscountCodes />}
           {panel === 'ventas' && <Sales />}
+          {panel === 'clientes' && <Clients openId={clientId} onOpen={setClientId} />}
           {panel === 'ajustes' && <SettingsPanel settings={settings} onSaved={onSettingsSaved} />}
         </div>
       </div>
