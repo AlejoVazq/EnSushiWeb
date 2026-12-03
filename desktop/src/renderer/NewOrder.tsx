@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type {
+  ClientSummary,
   ManualLineRef,
   ManualOrderInput,
   OrderQuote,
@@ -11,6 +12,7 @@ import type {
 import type { ApiResponse } from '../shared/bridge';
 import { DELIVERY_LABELS, formatPhone, formatPrice, PAYMENT_LABELS } from '../shared/textos';
 
+import { ClientFields } from './ClientFields';
 import { Icon } from './ui';
 
 const errorOf = (response: ApiResponse, fallback: string): string => {
@@ -276,6 +278,9 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
 
   const [name, setName] = useState(editing?.customerName ?? '');
   const [phone, setPhone] = useState(editing ? formatPhone(editing.phone) : '');
+  // The saved client whose phone this is; "Guardar como cliente" for one that isn't anyone's
+  const [client, setClient] = useState<ClientSummary | null>(null);
+  const [saveClient, setSaveClient] = useState(false);
   const [delivery, setDelivery] = useState<ManualOrderInput['deliveryMethod']>(editing?.deliveryMethod ?? null);
   const [address, setAddress] = useState(editing?.address ?? '');
   const [payment, setPayment] = useState<ManualOrderInput['paymentMethod']>(editing?.paymentMethod ?? null);
@@ -374,8 +379,21 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
       ? await window.ensushi.api('PUT', `/api/local/pedidos/${editing.id}`, input)
       : await window.ensushi.api('POST', '/api/local/pedidos', input);
     setSaving(false);
-    if (response.status === (editing ? 200 : 201)) onCreated(response.data as StaffOrder);
-    else setSaveError(errorOf(response, 'No se pudo guardar el pedido.'));
+    if (response.status !== (editing ? 200 : 201)) {
+      setSaveError(errorOf(response, 'No se pudo guardar el pedido.'));
+      return;
+    }
+    const order = response.data as StaffOrder;
+    if (saveClient && !client) {
+      // Saving the client also makes this order theirs (it has their phone)
+      const saved = await window.ensushi.api('POST', '/api/local/clientes', { name, phone });
+      if (saved.status === 201) {
+        const created = saved.data as ClientSummary;
+        onCreated({ ...order, clientId: created.id, clientName: created.name });
+        return;
+      }
+    }
+    onCreated(order);
   };
 
   if (!catalog) {
@@ -559,14 +577,16 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
 
           <section className="block">
             <h2>Cliente</h2>
-            <div className="field">
-              <label htmlFor="manual-name">Nombre</label>
-              <input id="manual-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div className="field">
-              <label htmlFor="manual-phone">Celular (el del WhatsApp)</label>
-              <input id="manual-phone" inputMode="tel" className="num" placeholder="2478 567168" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </div>
+            <ClientFields
+              name={name}
+              phone={phone}
+              onName={setName}
+              onPhone={setPhone}
+              client={client}
+              onClient={setClient}
+              saveClient={saveClient}
+              onSaveClient={setSaveClient}
+            />
             <div className="field">
               <span className="label">Entrega</span>
               <div className="choices" role="group" aria-label="Entrega">
