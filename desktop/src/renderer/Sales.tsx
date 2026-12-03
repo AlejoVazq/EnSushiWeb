@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import type { StaffOrder } from '../../../src/types/pedidos';
 import { formatPrice } from '../shared/textos';
-import { formatDay, salesByProduct, summarizeSales, today } from '../shared/ventas';
+import { describeChange, formatDay, grossSales, orderChanges, salesByProduct, shopDay, signedPrice, summarizeSales, today } from '../shared/ventas';
 
 import { Icon } from './ui';
 
@@ -155,6 +155,7 @@ function SalesReport({ pin, onLocked }: SalesReportProps) {
 
   const summary = orders ? summarizeSales(orders) : null;
   const products = orders ? salesByProduct(orders).slice(0, 10) : [];
+  const changes = orders ? orderChanges(orders) : [];
 
   const isPeriod = ([start, end]: [string, string]) => from === start && to === end;
   const periods: { label: string; range: [string, string] }[] = [
@@ -238,6 +239,77 @@ function SalesReport({ pin, onLocked }: SalesReportProps) {
             </p>
           )}
           {orders?.length === 0 && <p className="muted">No hay pedidos confirmados en esas fechas.</p>}
+        </section>
+      )}
+
+      {summary && changes.length > 0 && (
+        <section className="block">
+          <div className="block-head">
+            <h2>Descuentos y cambios de total</h2>
+            <span className="muted small">ya están restados (o sumados) en el total vendido</span>
+          </div>
+          <table>
+            <tbody>
+              <tr>
+                <td>Sin descuentos ni cambios</td>
+                <td className="amt">{formatPrice(grossSales(summary))}</td>
+              </tr>
+              {summary.discounts > 0 && (
+                <tr>
+                  <td>
+                    Descuentos{' '}
+                    <span className="muted small">
+                      ({summary.discountedOrders === 1 ? '1 pedido' : `${summary.discountedOrders} pedidos`})
+                    </span>
+                  </td>
+                  <td className="amt kin">−{formatPrice(summary.discounts)}</td>
+                </tr>
+              )}
+              {summary.adjustedOrders > 0 && (
+                <tr>
+                  <td>
+                    Totales cambiados a mano{' '}
+                    <span className="muted small">
+                      ({summary.adjustedOrders === 1 ? '1 pedido' : `${summary.adjustedOrders} pedidos`})
+                    </span>
+                  </td>
+                  <td className="amt">{summary.adjustments === 0 ? formatPrice(0) : signedPrice(summary.adjustments, formatPrice)}</td>
+                </tr>
+              )}
+              <tr>
+                <td className="name">Total vendido</td>
+                <td className="amt name">{formatPrice(summary.total)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <table style={{ marginTop: 16 }}>
+            <thead>
+              <tr>
+                <th>Pedido</th>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th>Qué cambió</th>
+                <th className="amt">Sin cambios</th>
+                <th className="amt">Descuento</th>
+                <th className="amt">A mano</th>
+                <th className="amt">Cobrado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {changes.map((change) => (
+                <tr key={change.order.id}>
+                  <td className="num">#{change.order.number}</td>
+                  <td className="num">{formatDay(shopDay(change.order.createdAt))}</td>
+                  <td>{change.order.customerName}</td>
+                  <td>{describeChange(change)}</td>
+                  <td className="amt">{formatPrice(change.before)}</td>
+                  <td className="amt kin">{change.discount > 0 ? `−${formatPrice(change.discount)}` : ''}</td>
+                  <td className="amt">{change.adjustment !== 0 ? signedPrice(change.adjustment, formatPrice) : ''}</td>
+                  <td className="amt">{formatPrice(change.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </section>
       )}
 

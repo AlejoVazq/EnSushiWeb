@@ -24,6 +24,11 @@ export interface SalesSummary {
   unsplitTotal: number;
   deliveryFees: number;
   discounts: number;
+  /** Orders with a discount (code or special day) */
+  discountedOrders: number;
+  /** Net of the totals changed by hand (−2000 = $ 2.000 less than computed); already inside `total` */
+  adjustments: number;
+  adjustedOrders: number;
 }
 
 export const summarizeSales = (orders: readonly StaffOrder[]): SalesSummary =>
@@ -39,10 +44,64 @@ export const summarizeSales = (orders: readonly StaffOrder[]): SalesSummary =>
         unsplitTotal: sum.unsplitTotal + (split ? 0 : order.total),
         deliveryFees: sum.deliveryFees + order.deliveryFee,
         discounts: sum.discounts + order.discountAmount,
+        discountedOrders: sum.discountedOrders + (order.discountAmount > 0 ? 1 : 0),
+        adjustments: sum.adjustments + order.adjustment,
+        adjustedOrders: sum.adjustedOrders + (order.adjustment !== 0 ? 1 : 0),
       };
     },
-    { orders: 0, total: 0, cash: 0, transfer: 0, unsplitOrders: 0, unsplitTotal: 0, deliveryFees: 0, discounts: 0 },
+    {
+      orders: 0,
+      total: 0,
+      cash: 0,
+      transfer: 0,
+      unsplitOrders: 0,
+      unsplitTotal: 0,
+      deliveryFees: 0,
+      discounts: 0,
+      discountedOrders: 0,
+      adjustments: 0,
+      adjustedOrders: 0,
+    },
   );
+
+/** What the period would have sold with no discounts and no totals changed by hand */
+export const grossSales = (summary: SalesSummary): number => summary.total + summary.discounts - summary.adjustments;
+
+export interface OrderChange {
+  order: StaffOrder;
+  /** "VERANO10", "15% en Combos"; null with no discount */
+  discountLabel: string | null;
+  discount: number;
+  /** Changed by hand on top of the computed total (−2000 = $ 2.000 less); 0 = none */
+  adjustment: number;
+  /** Subtotal plus delivery: the order with no discount and no change */
+  before: number;
+  total: number;
+}
+
+/** The orders with a discount or a total changed by hand, in the order they came */
+export const orderChanges = (orders: readonly StaffOrder[]): OrderChange[] =>
+  orders
+    .filter((order) => order.discountAmount > 0 || order.adjustment !== 0)
+    .map((order) => ({
+      order,
+      discountLabel: order.discountAmount > 0 ? order.discountLabel : null,
+      discount: order.discountAmount,
+      adjustment: order.adjustment,
+      before: order.total + order.discountAmount - order.adjustment,
+      total: order.total,
+    }));
+
+/** "Descuento (VERANO10) y total cambiado a mano" */
+export const describeChange = (change: OrderChange): string => {
+  const discount = change.discountLabel ? `Descuento (${change.discountLabel})` : null;
+  if (change.adjustment === 0) return discount ?? '';
+  return discount ? `${discount} y total cambiado a mano` : 'Total cambiado a mano';
+};
+
+/** "+$ 2.000" / "−$ 2.000" */
+export const signedPrice = (amount: number, format: (value: number) => string): string =>
+  `${amount > 0 ? '+' : '−'}${format(Math.abs(amount))}`;
 
 /** One summary per day with orders, oldest first */
 export const salesByDay = (orders: readonly StaffOrder[]): { day: string; summary: SalesSummary }[] => {

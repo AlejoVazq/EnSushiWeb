@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import type { StaffOrder } from '../../src/types/pedidos';
 
 import { DELIVERY_LABELS, formatPhone, formatTime, PAYMENT_LABELS, paymentSplit } from './shared/textos';
-import { formatDay, salesByDay, salesByProduct, shopDay, summarizeSales } from './shared/ventas';
+import { describeChange, formatDay, grossSales, orderChanges, salesByDay, salesByProduct, shopDay, summarizeSales } from './shared/ventas';
 
 const MONEY = '"$" #,##0';
 const DATE = 'dd/mm/yyyy';
@@ -49,12 +49,14 @@ export const salesWorkbook = async (orders: readonly StaffOrder[], from: string,
   resumen.addRow([]);
   const totals: [string, number][] = [
     ['Pedidos confirmados', summary.orders],
+    ['Sin descuentos ni cambios', grossSales(summary)],
+    [`Descuentos (${summary.discountedOrders} pedidos)`, -summary.discounts],
+    [`Totales cambiados a mano (${summary.adjustedOrders} pedidos)`, summary.adjustments],
     ['Total vendido', summary.total],
     ['En efectivo', summary.cash],
     ['Por transferencia', summary.transfer],
     [`Mixtos sin repartir (${summary.unsplitOrders})`, summary.unsplitTotal],
     ['Envíos cobrados (incluidos en el total)', summary.deliveryFees],
-    ['Descuentos hechos', summary.discounts],
   ];
   totals.forEach(([label, value], index) => {
     const row = resumen.addRow([label, value]);
@@ -96,6 +98,7 @@ export const salesWorkbook = async (orders: readonly StaffOrder[], from: string,
       { header: 'Descuento', width: 12, money: true },
       { header: 'Motivo del descuento', width: 20 },
       { header: 'Envío', width: 10, money: true },
+      { header: 'Cambio a mano', width: 14, money: true },
       { header: 'Total', width: 12, money: true },
       { header: 'Productos', width: 50 },
       { header: 'Observaciones', width: 36 },
@@ -120,6 +123,7 @@ export const salesWorkbook = async (orders: readonly StaffOrder[], from: string,
         order.discountAmount,
         order.discountLabel ?? '',
         order.deliveryFee,
+        order.adjustment === 0 ? null : order.adjustment,
         order.total,
         order.lines.map((line) => `${line.quantity}x ${line.name}`).join(', '),
         order.notes ?? '',
@@ -128,6 +132,32 @@ export const salesWorkbook = async (orders: readonly StaffOrder[], from: string,
         order.driverReturned,
       ];
     }),
+  );
+
+  // ─── Descuentos y cambios: the orders that didn't charge what the menu says
+  addTable(
+    book,
+    'Descuentos y cambios',
+    [
+      { header: 'N°', width: 7 },
+      { header: 'Fecha', width: 12, date: true },
+      { header: 'Cliente', width: 22 },
+      { header: 'Qué cambió', width: 34 },
+      { header: 'Sin cambios', width: 13, money: true },
+      { header: 'Descuento', width: 12, money: true },
+      { header: 'Cambio a mano', width: 14, money: true },
+      { header: 'Cobrado', width: 12, money: true },
+    ],
+    orderChanges(orders).map((change) => [
+      change.order.number,
+      dateCell(shopDay(change.order.createdAt)),
+      change.order.customerName,
+      describeChange(change),
+      change.before,
+      change.discount > 0 ? -change.discount : null,
+      change.adjustment === 0 ? null : change.adjustment,
+      change.total,
+    ]),
   );
 
   // ─── Productos vendidos: one row per line of every order
