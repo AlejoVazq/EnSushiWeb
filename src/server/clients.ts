@@ -195,3 +195,32 @@ export const getClient = async (id: string): Promise<ClientDetail | null> => {
     })),
   };
 };
+
+/**
+ * An order just made or edited: it becomes the client's whose phone it carries (or nobody's). An order from a site
+ * account also links that account to the client (if neither is linked yet), and an account's first order with a new
+ * phone saves them as a client: they already gave name, phone and email. Returns the order's client.
+ */
+export const attachOrder = async (orderId: string, phone: string, customerId: string | null, name: string): Promise<string | null> => {
+  const db = await getDb();
+  let clientId = await findClientIdByPhone(phone);
+  if (customerId) {
+    const [linked] = await db.query<{ id: string }>('SELECT id FROM clients WHERE customer_id = $1', [customerId]);
+    if (clientId && !linked) {
+      await db.query('UPDATE clients SET customer_id = $2 WHERE id = $1 AND customer_id IS NULL', [clientId, customerId]);
+    } else if (!clientId && !linked) {
+      const id = randomUUID();
+      try {
+        await db.query('INSERT INTO clients (id, name, phone, customer_id) VALUES ($1, $2, $3, $4)', [id, name.slice(0, NAME_MAX), phone, customerId]);
+        await linkOrdersByPhone(id, phone);
+        clientId = id;
+      } catch (cause) {
+        // Someone saved that phone or that account a moment ago: use theirs
+        if (!isUniqueViolation(cause)) throw cause;
+        clientId = await findClientIdByPhone(phone);
+      }
+    }
+  }
+  await db.query('UPDATE orders SET client_id = $2 WHERE id = $1', [orderId, clientId]);
+  return clientId;
+};

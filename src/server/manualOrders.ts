@@ -27,6 +27,7 @@ import type {
   StaffOrder,
 } from '@/types/pedidos';
 
+import { attachOrder } from './clients';
 import { getDb } from './db';
 import { checkServerCode } from './discounts';
 import { getLiveMenu } from './liveMenu';
@@ -328,7 +329,8 @@ const saveEdit = async (
       eta,
     ],
   );
-  return row ?? null;
+  if (!row) return null;
+  return { ...row, client_id: await attachOrder(row.id, row.phone, row.customer_id, row.customer_name) };
 };
 
 /**

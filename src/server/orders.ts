@@ -11,6 +11,7 @@ import { checkSchedule, getScheduleStatus } from '@/lib/schedule';
 import type { CartItem, DiscountCode, OrderDetails } from '@/types';
 import type { CustomerOrder, ManualOrderLine, OrderLineSnapshot, OrderStatus, StaffOrder } from '@/types/pedidos';
 
+import { attachOrder } from './clients';
 import { getDb } from './db';
 import { checkServerCode } from './discounts';
 import { requestDate } from './http';
@@ -144,7 +145,7 @@ export const insertOrder = async (
     ],
   );
   if (!row) throw new Error('El pedido no se guardó.');
-  return row;
+  return { ...row, client_id: await attachOrder(row.id, who.phone, who.customerId, order.customer.name) };
 };
 
 /**
