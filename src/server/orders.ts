@@ -145,7 +145,14 @@ export const insertOrder = async (
     ],
   );
   if (!row) throw new Error('El pedido no se guardó.');
-  return { ...row, client_id: await attachOrder(row.id, who.phone, who.customerId, order.customer.name) };
+  // The order is already saved: a failure linking its client must not turn it into an error (the customer would send
+  // it again); saving the client later links it
+  try {
+    return { ...row, client_id: await attachOrder(row.id, who.phone, who.customerId, order.customer.name) };
+  } catch (cause) {
+    console.error('No se pudo unir el pedido a su cliente', cause);
+    return row;
+  }
 };
 
 /**

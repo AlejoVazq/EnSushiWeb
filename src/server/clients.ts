@@ -197,16 +197,20 @@ export const getClient = async (id: string): Promise<ClientDetail | null> => {
 };
 
 /**
- * An order just made or edited: it becomes the client's whose phone it carries (or nobody's). An order from a site
- * account also links that account to the client (if neither is linked yet), and an account's first order with a new
- * phone saves them as a client: they already gave name, phone and email. Returns the order's client.
+ * An order just made, or edited with a new phone: it becomes the client's whose phone it carries (or nobody's). An
+ * order from a site account also links that account to the client (if neither is linked yet); with a phone nobody has
+ * it's the account's client, and an account's first order saves them as a client: they already gave name, phone and
+ * email. Returns the order's client.
  */
 export const attachOrder = async (orderId: string, phone: string, customerId: string | null, name: string): Promise<string | null> => {
   const db = await getDb();
   let clientId = await findClientIdByPhone(phone);
   if (customerId) {
     const [linked] = await db.query<{ id: string }>('SELECT id FROM clients WHERE customer_id = $1', [customerId]);
-    if (clientId && !linked) {
+    if (!clientId && linked) {
+      // A phone nobody has, from an account that's already a client's: theirs
+      clientId = linked.id;
+    } else if (clientId && !linked) {
       await db.query('UPDATE clients SET customer_id = $2 WHERE id = $1 AND customer_id IS NULL', [clientId, customerId]);
     } else if (!clientId && !linked) {
       const id = randomUUID();
@@ -217,7 +221,8 @@ export const attachOrder = async (orderId: string, phone: string, customerId: st
       } catch (cause) {
         // Someone saved that phone or that account a moment ago: use theirs
         if (!isUniqueViolation(cause)) throw cause;
-        clientId = await findClientIdByPhone(phone);
+        const [byAccount] = await db.query<{ id: string }>('SELECT id FROM clients WHERE customer_id = $1', [customerId]);
+        clientId = (await findClientIdByPhone(phone)) ?? byAccount?.id ?? null;
       }
     }
   }

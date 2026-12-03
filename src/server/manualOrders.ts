@@ -287,7 +287,7 @@ export const createManualOrder = async (body: unknown, date: Date): Promise<Manu
     usedCode: usedCodeOf(priced.order, read.form.discountCode),
   });
   // Lines typed by hand and a total typed by hand: the same save as an edit, right after
-  const saved = await saveEdit(row.id, read, priced, null);
+  const saved = await saveEdit(row.id, read, priced, null, row.phone);
   return saved ? { ok: true, order: await withClient(saved) } : { ok: false, status: 500, error: 'El pedido no se guardó.' };
 };
 
@@ -297,6 +297,8 @@ const saveEdit = async (
   read: { form: CheckoutForm; phone: string; totalOverride: number | null },
   priced: Priced,
   eta: string | null,
+  /** The phone the order had: only a new phone looks for its client again (a linked order stays its client's) */
+  previousPhone: string,
 ): Promise<OrderRow | null> => {
   const { order } = priced;
   const total = read.totalOverride ?? priced.total;
@@ -329,7 +331,7 @@ const saveEdit = async (
       eta,
     ],
   );
-  if (!row) return null;
+  if (!row || row.phone === previousPhone) return row ?? null;
   return { ...row, client_id: await attachOrder(row.id, row.phone, row.customer_id, row.customer_name) };
 };
 
@@ -356,7 +358,7 @@ export const updateManualOrder = async (orderId: string, body: unknown): Promise
   const priced = await priceOrder(body, read.form, edit.date, edit.options);
   if (!priced.ok) return priced;
 
-  const row = await saveEdit(orderId, read, priced, eta);
+  const row = await saveEdit(orderId, read, priced, eta, edit.current.phone);
   if (!row) return { ok: false, status: 409, error: 'Ese pedido se rechazó: no se puede editar.' };
   const db = await getDb();
   const [printed] = await db.query<OrderRow>('UPDATE orders SET printed_at = NULL WHERE id = $1 RETURNING *', [orderId]);

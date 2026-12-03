@@ -65,7 +65,7 @@ El correo no se guarda en `clients`: es el de su cuenta (`customers.email`, por 
 ### Cuándo un pedido queda unido a un cliente
 
 - **Al crear un pedido** (web con cuenta, invitado o a mano): si su celular es el de un cliente, se anota `client_id`.
-- **Al editar un pedido** desde la app: se vuelve a buscar por el celular del pedido.
+- **Al editar un pedido** desde la app: solo si cambió el celular se vuelve a buscar (si no, sigue siendo del mismo cliente).
 - **Al guardar un cliente nuevo**: todos los pedidos anteriores con ese celular (y sin `client_id`) pasan a ser suyos,
   así el historial incluye lo de antes de este cambio.
 - **Al cambiarle el celular a un cliente** desde su ficha: sus pedidos viejos siguen siendo suyos.
@@ -77,6 +77,7 @@ El correo no se guarda en `clients`: es el de su cuenta (`customers.email`, por 
 - *Decisión del implementador, a confirmar:* una cuenta de la web que hace su primer pedido **pasa a ser cliente sola**
   (ya tiene nombre, celular y correo); a los invitados y a los de WhatsApp se los marca a mano.
 - Si una cuenta ya está unida a otro cliente, no se pisa (`customer_id` es único).
+- Un pedido de una cuenta con un celular que no es de nadie es del cliente de esa cuenta.
 
 ### App del local
 
