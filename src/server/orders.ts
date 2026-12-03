@@ -274,6 +274,9 @@ export interface OrderRow {
   adjustment: number;
   discount_code: string | null;
   items: ManualOrderLine[] | string | null;
+  client_id: string | null;
+  /** Only when the query joins it (see `withClients`) */
+  client_name?: string | null;
 }
 
 /** pg parses jsonb; keep working if a driver hands it back as text */
@@ -311,7 +314,27 @@ export const toStaffOrder = (row: OrderRow): StaffOrder => ({
   driver: row.driver,
   driverFloat: row.driver_float,
   driverReturned: row.driver_returned,
+  clientId: row.client_id ?? null,
+  clientName: row.client_name ?? null,
 });
+
+/** Orders for the shop's app, with the name of the client each belongs to */
+export const withClients = async (rows: readonly OrderRow[]): Promise<StaffOrder[]> => {
+  const ids = [...new Set(rows.map((row) => row.client_id).filter((id): id is string => id !== null))];
+  const names = new Map<string, string>();
+  if (ids.length > 0) {
+    const db = await getDb();
+    const found = await db.query<{ id: string; name: string }>('SELECT id, name FROM clients WHERE id = ANY($1)', [ids]);
+    for (const client of found) names.set(client.id, client.name);
+  }
+  return rows.map((row) => toStaffOrder({ ...row, client_name: row.client_id ? (names.get(row.client_id) ?? null) : null }));
+};
+
+export const withClient = async (row: OrderRow): Promise<StaffOrder> => {
+  const [order] = await withClients([row]);
+  if (!order) throw new Error('Pedido vacío.');
+  return order;
+};
 
 /** Unanswered orders older than today still show in today's list for this long, so none gets lost at midnight */
 const PENDING_HOURS = 18;
@@ -329,7 +352,7 @@ export const listStaffOrders = async (day: string, isToday: boolean): Promise<St
      ORDER BY created_at DESC LIMIT 300`,
     [day, BUSINESS.schedule.timeZone, isToday, PENDING_HOURS],
   );
-  return rows.map(toStaffOrder);
+  return withClients(rows);
 };
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -351,7 +374,7 @@ export const listSales = async (from: string, to: string): Promise<SalesResult> 
      ORDER BY created_at`,
     [from, to, BUSINESS.schedule.timeZone],
   );
-  return { ok: true, orders: rows.map(toStaffOrder) };
+  return { ok: true, orders: await withClients(rows) };
 };
 
 /**
@@ -465,7 +488,7 @@ export const applyStaffAction = async (orderId: string, body: unknown): Promise<
   }
 
   const [row] = rows;
-  return row ? { ok: true, order: toStaffOrder(row) } : { ok: false, status: 404, error: 'No existe ese pedido.' };
+  return row ? { ok: true, order: await withClient(row) } : { ok: false, status: 404, error: 'No existe ese pedido.' };
 };
 
 /** The name and phone of the customer's last order and the address of their last delivery, to fill the checkout */

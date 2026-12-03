@@ -81,6 +81,38 @@ export interface StaffOrder {
   driverFloat: number | null;
   /** Deliveries: what the driver handed in when back (change + what they collected); null = not back yet */
   driverReturned: number | null;
+  /** The saved client this order belongs to (found by its phone), null if none */
+  clientId: string | null;
+  clientName: string | null;
+}
+
+/** A customer saved by the shop: name and phone; the email is their site account's, if they have one */
+export interface ClientSummary {
+  id: string;
+  name: string;
+  /** wa.me format: "5492478567168" */
+  phone: string;
+  email: string | null;
+  /** Confirmed orders */
+  orders: number;
+  /** Total of the confirmed orders, integer ARS */
+  spent: number;
+  /** ISO date of the last confirmed order, null if none */
+  lastOrderAt: string | null;
+  createdAt: string;
+}
+
+export interface ClientProduct {
+  /** As on the order: "SushiBurger Salmón · Crudo" */
+  name: string;
+  quantity: number;
+}
+
+export interface ClientDetail extends ClientSummary {
+  /** Up to 5, most ordered first (confirmed orders) */
+  topProducts: ClientProduct[];
+  /** Up to 20, newest first, any status */
+  recentOrders: { id: string; number: number; createdAt: string; total: number; status: OrderStatus }[];
 }
 
 /** What the customer sees on their order's page */

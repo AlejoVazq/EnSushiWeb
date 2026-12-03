@@ -161,4 +161,18 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE orders ADD COLUMN adjustment integer NOT NULL DEFAULT 0;
   `,
+
+  // 12 — the shop's saved customers (name and phone; their site account, if any) and whose each order is. The phone
+  // only finds the client when an order is made or a client is saved: after that the order keeps the reference
+  `
+  CREATE TABLE clients (
+    id text PRIMARY KEY,
+    name text NOT NULL,
+    phone text NOT NULL UNIQUE,
+    customer_id text UNIQUE REFERENCES customers (id),
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  ALTER TABLE orders ADD COLUMN client_id text REFERENCES clients (id);
+  CREATE INDEX orders_client_id ON orders (client_id);
+  `,
 ];

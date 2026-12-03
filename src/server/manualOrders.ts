@@ -38,6 +38,7 @@ import {
   soldOutError,
   toManualLine,
   toStaffOrder,
+  withClient,
   usedCodeOf,
   type OrderRow,
 } from './orders';
@@ -286,7 +287,7 @@ export const createManualOrder = async (body: unknown, date: Date): Promise<Manu
   });
   // Lines typed by hand and a total typed by hand: the same save as an edit, right after
   const saved = await saveEdit(row.id, read, priced, null);
-  return saved ? { ok: true, order: toStaffOrder(saved) } : { ok: false, status: 500, error: 'El pedido no se guardó.' };
+  return saved ? { ok: true, order: await withClient(saved) } : { ok: false, status: 500, error: 'El pedido no se guardó.' };
 };
 
 /** Writes an order's data, lines and amounts; null if it was rejected meanwhile */
@@ -357,5 +358,5 @@ export const updateManualOrder = async (orderId: string, body: unknown): Promise
   if (!row) return { ok: false, status: 409, error: 'Ese pedido se rechazó: no se puede editar.' };
   const db = await getDb();
   const [printed] = await db.query<OrderRow>('UPDATE orders SET printed_at = NULL WHERE id = $1 RETURNING *', [orderId]);
-  return { ok: true, order: toStaffOrder(printed ?? row) };
+  return { ok: true, order: await withClient(printed ?? row) };
 };
