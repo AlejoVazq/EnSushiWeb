@@ -242,6 +242,28 @@ function SalesReport({ pin, onLocked }: SalesReportProps) {
         </section>
       )}
 
+      {products.length > 0 && (
+        <section className="block">
+          <div className="block-head">
+            <h2>Lo más vendido</h2>
+            <span className="muted small">antes de descuentos; la lista completa va en el Excel</span>
+          </div>
+          <table>
+            <tbody>
+              {products.map((product) => (
+                <tr key={product.name}>
+                  <td className="num" style={{ width: 56, fontFamily: 'var(--display)', fontWeight: 700 }}>
+                    {product.quantity}×
+                  </td>
+                  <td className="name">{product.name}</td>
+                  <td className="amt">{formatPrice(product.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
       {summary && changes.length > 0 && (
         <section className="block">
           <div className="block-head">
@@ -306,28 +328,6 @@ function SalesReport({ pin, onLocked }: SalesReportProps) {
                   <td className="amt kin">{change.discount > 0 ? `−${formatPrice(change.discount)}` : ''}</td>
                   <td className="amt">{change.adjustment !== 0 ? signedPrice(change.adjustment, formatPrice) : ''}</td>
                   <td className="amt">{formatPrice(change.total)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-
-      {products.length > 0 && (
-        <section className="block">
-          <div className="block-head">
-            <h2>Lo más vendido</h2>
-            <span className="muted small">antes de descuentos; la lista completa va en el Excel</span>
-          </div>
-          <table>
-            <tbody>
-              {products.map((product) => (
-                <tr key={product.name}>
-                  <td className="num" style={{ width: 56, fontFamily: 'var(--display)', fontWeight: 700 }}>
-                    {product.quantity}×
-                  </td>
-                  <td className="name">{product.name}</td>
-                  <td className="amt">{formatPrice(product.amount)}</td>
                 </tr>
               ))}
             </tbody>

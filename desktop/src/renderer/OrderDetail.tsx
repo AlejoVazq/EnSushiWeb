@@ -15,6 +15,7 @@ import {
   rejectMessage,
 } from '../shared/textos';
 
+import { DeleteOrder } from './DeleteOrder';
 import { DeliveryBlock, DriversList } from './Delivery';
 import { errorOf, Icon, isTyping, Kbd } from './ui';
 
@@ -101,10 +102,12 @@ interface OrderDetailProps {
   onEdit: () => void;
   /** The saved client this order belongs to: open their page */
   onOpenClient?: (clientId: string) => void;
+  /** Deleted for good (with the Ventas PIN) */
+  onDeleted: (orderId: string) => void;
 }
 
 /** The comanda, and the answer: an approximate time (confirm) or a reason (reject), then WhatsApp */
-export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, onOpenClient }: OrderDetailProps) {
+export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, onOpenClient, onDeleted }: OrderDetailProps) {
   // Empty until the person answering sets it: the app never picks the time on its own
   const [eta, setEta] = useState(order.eta ?? '');
   // Which quick button set the time, to show it pressed (null once the time is typed by hand)
@@ -366,6 +369,7 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, 
             />
           </>
         )}
+        <DeleteOrder order={order} onDeleted={onDeleted} />
       </div>
 
       <div className="dock">

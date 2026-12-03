@@ -344,6 +344,19 @@ export const withClient = async (row: OrderRow): Promise<StaffOrder> => {
   return order;
 };
 
+const ORDER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * DELETE /api/local/pedidos/[id] (behind the Ventas PIN): gone for good, from Ventas, Caja and the client's history,
+ * and a discount code it used gets that use back. Its number isn't given again. False if it didn't exist.
+ */
+export const deleteOrder = async (orderId: string): Promise<boolean> => {
+  if (!ORDER_ID_PATTERN.test(orderId)) return false;
+  const db = await getDb();
+  const rows = await db.query<{ id: string }>('DELETE FROM orders WHERE id = $1 RETURNING id', [orderId]);
+  return rows.length > 0;
+};
+
 /** Unanswered orders older than today still show in today's list for this long, so none gets lost at midnight */
 const PENDING_HOURS = 18;
 

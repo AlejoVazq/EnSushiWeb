@@ -214,6 +214,17 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
     setPastOrders((prev) => prev && prev.map((order) => (order.id === updated.id ? updated : order)));
   };
 
+  /** Deleted for good: out of every list, and out of the editor if it was open */
+  const removeOrder = (id: string) => {
+    setOrders((prev) => prev.filter((order) => order.id !== id));
+    setPastOrders((prev) => prev && prev.filter((order) => order.id !== id));
+    setSelectedId(null);
+    if (editingId === id) {
+      setEditingId(null);
+      setEditorShown(false);
+    }
+  };
+
   /** From a band, the kitchen or a new order: always one of today's */
   const openOrder = (id: string) => {
     setEditorShown(false);
@@ -495,6 +506,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                   now={now}
                   drivers={drivers}
                   onUpdated={replaceOrder}
+                  onDeleted={removeOrder}
                   onEdit={() => {
                     setEditingId(selected.id);
                     setEditorShown(true);
