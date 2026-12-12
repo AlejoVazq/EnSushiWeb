@@ -16,6 +16,8 @@ const eslintConfig = defineConfig([
     ".claude/**",
     // The shop's desktop app has its own package and checks (desktop/package.json)
     "desktop/**",
+    // Its browser version, bundled from desktop/
+    "public/local/**",
     ".data/**",
   ]),
 ]);

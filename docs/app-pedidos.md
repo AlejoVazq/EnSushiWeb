@@ -96,6 +96,10 @@ npm run typecheck
   consulta siguiente (cada 5 s). Esa PC tiene que quedar con la app abierta y la sesión iniciada; si a los 30 s no
   salió, la otra PC lo avisa. WhatsApp se abre en la PC que confirma: vincular ahí el WhatsApp del local
   (Dispositivos vinculados).
+- **Desde el celular:** `https://ensushi.ar/local` en el navegador, con un usuario del local. Es la misma app; la
+  comanda siempre sale en la ticketera del local (la PC del local con la app abierta). Hay que dejar la página
+  abierta y adelante: con el celular bloqueado no avisa. Se regenera con `node build.mjs` en `desktop/`
+  (escribe `public/local/`, que se commitea).
 - `ENSUSHI_SIN_WHATSAPP=1 npm start` (solo desarrollo) escribe el link de WhatsApp en la consola en vez de abrirlo.
 
 ### Instalador y actualizaciones

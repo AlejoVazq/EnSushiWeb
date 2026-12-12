@@ -15,6 +15,7 @@ export function SettingsPanel({ settings, onSaved, onCancel }: SettingsPanelProp
   const [testResult, setTestResult] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [version, setVersion] = useState('');
+  const isWeb = window.ensushi.isWeb === true;
 
   useEffect(() => {
     void window.ensushi.listPrinters().then(setPrinters);
@@ -46,13 +47,17 @@ export function SettingsPanel({ settings, onSaved, onCancel }: SettingsPanelProp
       <div className="page-head">
         <div>
           <h1>Ajustes</h1>
-          {version && <p className="muted num">Versión {version}. Las nuevas se descargan solas desde el servidor.</p>}
+          {version && (
+            <p className="muted num">
+              Versión {version}. {isWeb ? 'Desde el navegador, la comanda siempre sale en la ticketera del local.' : 'Las nuevas se descargan solas desde el servidor.'}
+            </p>
+          )}
         </div>
       </div>
 
       <div className="block">
         <h2>Ticketera</h2>
-        <div className="field">
+        <div className="field" hidden={isWeb}>
           <span className="label">Dónde se imprime</span>
           <div className="choices" role="group" aria-label="Dónde se imprime">
             <button className="choice" aria-pressed={draft.printMode === 'local'} onClick={() => set('printMode', 'local')}>
@@ -121,7 +126,7 @@ export function SettingsPanel({ settings, onSaved, onCancel }: SettingsPanelProp
         </div>
       </div>
 
-      <div className="block">
+      <div className="block" hidden={isWeb}>
         <h2>Conexión</h2>
         <div className="field">
           <label htmlFor="server">Dirección del servidor</label>

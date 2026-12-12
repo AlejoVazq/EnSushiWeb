@@ -107,10 +107,12 @@ interface OrderDetailProps {
   onOpenClient?: (clientId: string) => void;
   /** Deleted for good (with the Ventas PIN) */
   onDeleted: (orderId: string) => void;
+  /** Back to the list (only shown on a phone, where the list and the order don't fit side by side) */
+  onBack?: () => void;
 }
 
 /** The comanda, and the answer: an approximate time (confirm) or a reason (reject), then WhatsApp */
-export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, onOpenClient, onDeleted }: OrderDetailProps) {
+export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, onOpenClient, onDeleted, onBack }: OrderDetailProps) {
   // Empty until the person answering sets it: the app never picks the time on its own
   const [eta, setEta] = useState(order.eta ?? '');
   // Which quick button set the time, to show it pressed (null once the time is typed by hand)
@@ -240,6 +242,11 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, 
     <section className="detail" aria-label={`Pedido ${order.number}`}>
       <div className="ticket">
         <div className="dhead">
+          {onBack && (
+            <button className="btn sm ghost mobile-only" onClick={onBack}>
+              ‹ Pedidos
+            </button>
+          )}
           <h2 className="num">Pedido #{order.number}</h2>
           <span className="when num">
             Llegó {formatTime(order.createdAt)}

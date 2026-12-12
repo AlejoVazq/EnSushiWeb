@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: lanAddresses,
   // PGlite (development database) loads its own WebAssembly files: Node runs it as is, unbundled
   serverExternalPackages: ["@electric-sql/pglite"],
+  // The shop's app in a browser (a phone away from the shop): built from desktop/ into public/local/
+  async rewrites() {
+    return [{ source: "/local", destination: "/local/index.html" }];
+  },
   images: {
     // AVIF first: about half the bytes of WebP for the menu photos, on phones that are often on a weak signal
     formats: ["image/avif", "image/webp"],

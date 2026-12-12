@@ -37,6 +37,8 @@ export interface Printer {
 }
 
 export interface EnsushiBridge {
+  /** The browser version (served by the web at /local/): no ticket printer, updates by reloading */
+  isWeb?: boolean;
   getSettings(): Promise<Settings>;
   saveSettings(settings: Partial<Settings>): Promise<Settings>;
   hasToken(): Promise<boolean>;

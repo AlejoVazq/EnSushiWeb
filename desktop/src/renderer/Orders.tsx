@@ -24,9 +24,14 @@ const REMIND_MS = 2 * 60_000;
 /** Today's menu changes only come from this app, so it's asked for less often (another PC, or a new day) */
 const MENU_POLL_MS = 60_000;
 
+// One sound context for the whole app, made (and resumed) on a touch: phones keep a context made without one silent
+let audioContext: AudioContext | null = null;
+const getAudio = (): AudioContext => (audioContext ??= new AudioContext());
+document.addEventListener('pointerdown', () => void getAudio().resume(), { passive: true });
+
 /** Two short beeps: a new order came in */
 const beep = () => {
-  const audio = new AudioContext();
+  const audio = getAudio();
   [0, 0.25].forEach((start) => {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
@@ -36,7 +41,6 @@ const beep = () => {
     osc.start(audio.currentTime + start);
     osc.stop(audio.currentTime + start + 0.15);
   });
-  window.setTimeout(() => void audio.close(), 1000);
 };
 
 const errorText = (data: unknown): string =>
@@ -473,7 +477,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
             </div>
           )}
           {panel === 'pedidos' && !showEditor && (
-            <div className="split">
+            <div className={selected ? 'split has-selected' : 'split'}>
               <section className="list" aria-label="Lista de pedidos">
                 <header>
                   <h1>Pedidos</h1>
@@ -510,7 +514,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                   <>
                     <div className="group">
                       <span>Por responder</span>
-                      <span>↑ ↓ para moverte</span>
+                      <span className="shortcut-hint">↑ ↓ para moverte</span>
                     </div>
                     <div className="order-list">{shownPending.map(listItem)}</div>
                   </>
@@ -539,6 +543,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                   drivers={drivers}
                   onUpdated={replaceOrder}
                   onDeleted={removeOrder}
+                  onBack={() => setSelectedId(null)}
                   onEdit={() => {
                     setEditingId(selected.id);
                     setEditorShown(true);
