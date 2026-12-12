@@ -275,6 +275,7 @@ export interface OrderRow {
   eta: string | null;
   reject_reason: string | null;
   printed_at: Date | string | null;
+  print_requested_at: Date | string | null;
   driver: string | null;
   driver_float: number | null;
   driver_returned: number | null;
@@ -319,6 +320,7 @@ export const toStaffOrder = (row: OrderRow): StaffOrder => ({
   eta: row.eta,
   rejectReason: row.reject_reason,
   printedAt: row.printed_at ? iso(row.printed_at) : null,
+  printRequestedAt: row.print_requested_at ? iso(row.print_requested_at) : null,
   driver: row.driver,
   driverFloat: row.driver_float,
   driverReturned: row.driver_returned,
@@ -370,6 +372,8 @@ export const listStaffOrders = async (day: string, isToday: boolean): Promise<St
     `SELECT * FROM orders
      WHERE (created_at AT TIME ZONE $2)::date = $1::date
         OR ($3 AND status = 'nuevo' AND created_at > now() - make_interval(hours => $4))
+        -- A comanda sent to the shop's printer from another PC, even an older order's: the shop's PC has to see it
+        OR ($3 AND print_requested_at IS NOT NULL)
      ORDER BY created_at DESC LIMIT 300`,
     [day, BUSINESS.schedule.timeZone, isToday, PENDING_HOURS],
   );
@@ -466,8 +470,23 @@ export const applyStaffAction = async (orderId: string, body: unknown): Promise<
       break;
     }
     case 'impreso':
-      rows = await db.query<OrderRow>('UPDATE orders SET printed_at = now() WHERE id = $1 RETURNING *', [orderId]);
+      rows = await db.query<OrderRow>(
+        'UPDATE orders SET printed_at = now(), print_requested_at = NULL WHERE id = $1 RETURNING *',
+        [orderId],
+      );
       break;
+    case 'imprimir-en-local':
+      rows = await db.query<OrderRow>('UPDATE orders SET print_requested_at = now() WHERE id = $1 RETURNING *', [orderId]);
+      break;
+    case 'tomar-impresion': {
+      // Atomic: two PCs with a printer never print the same request
+      rows = await db.query<OrderRow>(
+        'UPDATE orders SET print_requested_at = NULL WHERE id = $1 AND print_requested_at IS NOT NULL RETURNING *',
+        [orderId],
+      );
+      if (rows.length === 0) return { ok: false, status: 409, error: 'Ya la imprimió otra PC.' };
+      break;
+    }
     case 'cobro': {
       // Mixed payments: the cash part, as settled by WhatsApp; the rest of the total was transferred
       const cashAmount = body.cashAmount;

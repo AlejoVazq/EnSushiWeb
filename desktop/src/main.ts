@@ -16,6 +16,7 @@ const DEFAULT_SETTINGS: Settings = {
   printerName: '',
   paperWidth: 80,
   printOnConfirm: false,
+  printMode: 'local',
   transferAlias: '',
   pickupAddress: 'Puerto Rico 248',
 };

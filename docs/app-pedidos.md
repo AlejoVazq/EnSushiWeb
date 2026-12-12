@@ -89,6 +89,13 @@ npm run typecheck
 - **Ticketera Epson TM-T20 (USB):** instalar el driver de Windows de Epson ("EPSON Advanced Printer Driver" para
   TM-T20) para que aparezca como impresora. En Ajustes se elige, se marca el ancho (80 mm) y "Imprimir prueba".
   El corte de papel se configura en las preferencias del driver.
+- **Manejar los pedidos desde otra PC** (por ejemplo, desde afuera del local): instalar la app en esa PC
+  (`https://ensushi.ar/app-local/`), entrar con un usuario del local y en Ajustes elegir "Dónde se imprime: En la
+  PC del local" y cargar el alias. "Imprimir en el local" (y "Mandar la comanda al local al confirmar") deja la
+  comanda en una cola del servidor; la PC del local, con "En esta PC" y la ticketera elegida, la imprime en su
+  consulta siguiente (cada 5 s). Esa PC tiene que quedar con la app abierta y la sesión iniciada; si a los 30 s no
+  salió, la otra PC lo avisa. WhatsApp se abre en la PC que confirma: vincular ahí el WhatsApp del local
+  (Dispositivos vinculados).
 - `ENSUSHI_SIN_WHATSAPP=1 npm start` (solo desarrollo) escribe el link de WhatsApp en la consola en vez de abrirlo.
 
 ### Instalador y actualizaciones

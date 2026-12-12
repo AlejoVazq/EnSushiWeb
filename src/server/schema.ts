@@ -175,4 +175,10 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE orders ADD COLUMN client_id text REFERENCES clients (id);
   CREATE INDEX orders_client_id ON orders (client_id);
   `,
+
+  // 13 — a comanda sent to the shop's printer from another PC (someone handling orders away from the shop): the
+  // shop's PC prints it on its next poll and clears it
+  `
+  ALTER TABLE orders ADD COLUMN print_requested_at timestamptz;
+  `,
 ];

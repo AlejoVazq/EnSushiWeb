@@ -11,6 +11,11 @@ export interface Settings {
   paperWidth: 58 | 80;
   /** Print the comanda as soon as an order is confirmed */
   printOnConfirm: boolean;
+  /**
+   * Where this PC prints: 'local' on its own ticket printer (the shop's PC, which also prints what other PCs send),
+   * 'remote' sends the comanda to the shop's PC through the server (a PC away from the shop)
+   */
+  printMode: 'local' | 'remote';
   /** Alias for transfers, sent in the confirmation message; never on the web */
   transferAlias: string;
   /** Shown in the confirmation message for pickups */

@@ -75,6 +75,11 @@ export interface StaffOrder {
   rejectReason: string | null;
   /** ISO date, null if never printed */
   printedAt: string | null;
+  /**
+   * ISO date: another PC (away from the shop) sent the comanda to be printed, and the shop's PC, the one with the
+   * ticket printer, hasn't taken it yet. null = nothing waiting.
+   */
+  printRequestedAt: string | null;
   /** Deliveries: who took it (null until someone is set) */
   driver: string | null;
   /** Deliveries: change the driver took from the drawer, integer ARS; null = not loaded */
@@ -131,6 +136,10 @@ export type StaffOrderAction =
   | { action: 'confirmar'; eta: string }
   | { action: 'rechazar'; reason: string }
   | { action: 'impreso' }
+  /** From a PC without the ticket printer: the shop's PC prints it on its next poll */
+  | { action: 'imprimir-en-local' }
+  /** The shop's PC takes a waiting print (only one PC gets it: 409 if another already did) */
+  | { action: 'tomar-impresion' }
   | { action: 'cobro'; cashAmount: number }
   /** Deliveries: driver '' clears the three */
   | { action: 'delivery'; driver: string; driverFloat: number | null; driverReturned: number | null };

@@ -43,6 +43,9 @@ export const LATE_AFTER_MS = 3 * 60_000;
 export const isLate = (order: StaffOrder, now: number): boolean =>
   order.status === 'nuevo' && now - new Date(order.createdAt).getTime() > LATE_AFTER_MS;
 
+/** A comanda sent to the shop's PC that still didn't come out after this long: that PC may be off or logged out */
+const REMOTE_PRINT_SLOW_MS = 30_000;
+
 interface MixedPaymentProps {
   order: StaffOrder;
   send: (action: StaffOrderAction) => Promise<StaffOrder | null>;
@@ -152,7 +155,15 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, 
     return updated;
   };
 
+  const remotePrint = settings.printMode === 'remote';
+  const canPrint = remotePrint || settings.printerName !== '';
+
   const print = async (target: StaffOrder) => {
+    if (remotePrint) {
+      setError(null);
+      if (await send({ action: 'imprimir-en-local' })) setNotice('Comanda mandada a la ticketera del local.');
+      return;
+    }
     const result = await window.ensushi.print(comandaHtml(target, settings.paperWidth));
     if (!result.ok) {
       setError(result.error);
@@ -200,7 +211,7 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, 
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       const typing = isTyping(event.target);
       if (event.key === 'p' || event.key === 'P') {
-        if (typing || !settings.printerName) return;
+        if (typing || !canPrint) return;
         event.preventDefault();
         void print(order);
         return;
@@ -241,7 +252,17 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, 
           </span>
           {order.manual && <span className="tag quiet">Cargado a mano</span>}
           <div className="end">
-            {order.printedAt && <span className="muted small num">Impresa {formatTime(order.printedAt)}</span>}
+            {order.printRequestedAt ? (
+              now - new Date(order.printRequestedAt).getTime() > REMOTE_PRINT_SLOW_MS ? (
+                <span className="flag small" title="La app del local tiene que estar abierta, con la sesión iniciada y la ticketera elegida">
+                  La PC del local no la imprimió todavía
+                </span>
+              ) : (
+                <span className="muted small">Mandada al local…</span>
+              )
+            ) : (
+              order.printedAt && <span className="muted small num">Impresa {formatTime(order.printedAt)}</span>
+            )}
             {order.status !== 'rechazado' && (
               <button className="btn" onClick={onEdit}>
                 Editar
@@ -250,11 +271,11 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, 
             <button
               className="btn"
               onClick={() => void print(order)}
-              disabled={!settings.printerName}
-              title={settings.printerName ? undefined : 'Elegí la ticketera en Ajustes'}
+              disabled={!canPrint}
+              title={canPrint ? undefined : 'Elegí la ticketera en Ajustes'}
             >
               <Icon name="printer" size="sm" />
-              Imprimir comanda <Kbd>P</Kbd>
+              {remotePrint ? 'Imprimir en el local' : 'Imprimir comanda'} <Kbd>P</Kbd>
             </button>
           </div>
         </div>

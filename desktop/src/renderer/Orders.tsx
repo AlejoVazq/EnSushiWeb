@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { StaffCashDay, StaffMenu, StaffOrder } from '../../../src/types/pedidos';
 import type { Settings } from '../shared/bridge';
-import { formatPrice, formatTime } from '../shared/textos';
+import { comandaHtml, formatPrice, formatTime } from '../shared/textos';
 import { formatDay, today } from '../shared/ventas';
 
 import { Cash } from './Cash';
@@ -97,6 +97,9 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [usualDrivers, setUsualDrivers] = useState<string[]>([]);
   // Orders already seen, so only really new ones beep (null until the first load: those don't beep)
   const seen = useRef<Set<string> | null>(null);
+  // Comandas other PCs sent to this one's ticket printer: one round at a time, and the last error
+  const printingQueue = useRef(false);
+  const [queueError, setQueueError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const response = await window.ensushi.api('GET', '/api/local/pedidos');
@@ -209,10 +212,34 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   };
 
   /** After confirming, rejecting or printing: the server's version of the order replaces ours */
-  const replaceOrder = (updated: StaffOrder) => {
+  const replaceOrder = useCallback((updated: StaffOrder) => {
     setOrders((prev) => prev.map((order) => (order.id === updated.id ? updated : order)));
     setPastOrders((prev) => prev && prev.map((order) => (order.id === updated.id ? updated : order)));
-  };
+  }, []);
+
+  // The shop's PC (prints here, printer chosen) prints the comandas sent from other PCs as the list brings them
+  const { printMode, printerName, paperWidth } = settings;
+  useEffect(() => {
+    if (printMode !== 'local' || !printerName || printingQueue.current) return;
+    const waiting = orders.filter((order) => order.printRequestedAt !== null);
+    if (waiting.length === 0) return;
+    printingQueue.current = true;
+    void (async () => {
+      for (const order of waiting) {
+        // Taken first, so another PC with a printer doesn't print it too (409: someone already did)
+        const taken = await window.ensushi.api('PATCH', `/api/local/pedidos/${order.id}`, { action: 'tomar-impresion' });
+        if (taken.status !== 200) continue;
+        const result = await window.ensushi.print(comandaHtml(taken.data as StaffOrder, paperWidth));
+        // If it didn't print, it goes back in line for the next round (and the PC that sent it keeps waiting)
+        const marked = await window.ensushi.api('PATCH', `/api/local/pedidos/${order.id}`, {
+          action: result.ok ? 'impreso' : 'imprimir-en-local',
+        });
+        if (marked.status === 200) replaceOrder(marked.data as StaffOrder);
+        setQueueError(result.ok ? null : `No se pudo imprimir la comanda #${order.number}: ${result.error}`);
+      }
+      printingQueue.current = false;
+    })();
+  }, [orders, printMode, printerName, paperWidth, replaceOrder]);
 
   /** Deleted for good: out of every list, and out of the editor if it was open */
   const removeOrder = (id: string) => {
@@ -380,6 +407,11 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                 <Icon name="download" size="sm" />
                 Actualizar ahora
               </button>
+            </div>
+          )}
+          {queueError && (
+            <div className="live down" role="alert">
+              {queueError}
             </div>
           )}
           <div className={connection ? 'live down' : 'live'} role="status">
