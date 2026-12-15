@@ -42,8 +42,11 @@ export const CATEGORIES: readonly Category[] = [
   { id: 'salsas', name: 'Salsas & complementos', description: 'Porciones extra para acompañar.' },
 ];
 
-/** The tabs the menu shows, in order */
-export const MENU_CATEGORIES: readonly Category[] = CATEGORIES.filter((category) => !category.hidden);
+/** The tabs the menu shows, in order: the "Próximamente" ones go last, and back to their place once opened */
+export const MENU_CATEGORIES: readonly Category[] = [
+  ...CATEGORIES.filter((category) => !category.hidden && !category.comingSoon),
+  ...CATEGORIES.filter((category) => !category.hidden && category.comingSoon),
+];
 
 /** Has a tab and can be ordered from: neither hidden nor "Próximamente" */
 export const isCategoryOpen = (id: CategoryId): boolean =>
@@ -239,6 +242,16 @@ export const PRODUCTS: readonly Product[] = [
 
   // Sushiburgers
   express({
+    id: 'sb-atun-ciboulette',
+    categoryId: 'sushiburgers',
+    name: 'SushiBurger Atún y ciboulette',
+    description: 'Atún, queso philly y ciboulette entre dos panes de arroz empanizados y fritos. Incluye nachos y guacamole.',
+    // Novelty: first and bigger; take the tag out (and move it down) when it isn't one anymore
+    tags: ['nuevo'],
+    price: 14000,
+    imageUrl: '/images/menu/sb-atun-centrada.jpg',
+  }),
+  express({
     id: 'sb-salmon',
     categoryId: 'sushiburgers',
     name: 'SushiBurger Salmón',
@@ -260,14 +273,6 @@ export const PRODUCTS: readonly Product[] = [
     description: 'Langostinos empanados en panko, palta y queso philly entre dos panes de arroz empanizados y fritos. Incluye nachos y guacamole.',
     price: 14000,
     imageUrl: '/images/menu/sb-langos-centrada.jpg',
-  }),
-  express({
-    id: 'sb-atun-ciboulette',
-    categoryId: 'sushiburgers',
-    name: 'SushiBurger Atún y ciboulette',
-    description: 'Atún, queso philly y ciboulette entre dos panes de arroz empanizados y fritos. Incluye nachos y guacamole.',
-    price: 14000,
-    imageUrl: '/images/menu/sb-atun-centrada.jpg',
   }),
 
   // Salsas: one product each, so the order says exactly which one
@@ -315,6 +320,9 @@ export const PRODUCTS: readonly Product[] = [
 ];
 
 // ─── Selectors ──────────────────────────────────────────────────────────────
+
+/** Tagged as new: its row stands out in the menu */
+export const isNovelty = (product: Product): boolean => product.tags?.includes('nuevo') ?? false;
 
 /** True if the product is on the menu on `date`'s weekday (always, unless day-restricted) */
 const isOfferedOn = (product: Product, date: Date): boolean =>

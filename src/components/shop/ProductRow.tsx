@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useState, type ReactNode } from 'react';
 
+import { isNovelty } from '@/data/menu';
 import { useIsAvailable } from '@/hooks/useLiveMenu';
 import { useCanOrder, useSpecialDay } from '@/hooks/useScheduleStatus';
 import { MENU_PHOTO_SIZES } from '@/hooks/useWarmMenuPhotos';
@@ -19,17 +20,20 @@ import { HollowSeal, LineAction, Seal, useLineQuantity } from './LineAction';
 import { ProductIllustration } from './ProductIllustration';
 import { ProductSheet, type ProductLine } from './ProductSheet';
 
+/** Photo of a novelty: the width of the screen on a phone, 18rem beside its text from `@md` */
+const FEATURED_PHOTO_SIZES = '(min-width: 520px) 288px, 100vw';
+
 interface ProductRowProps {
   product: Product;
   /** The name opens a sheet with the photo and what the product has; the row leaves the description out */
   withSheet?: boolean;
 }
 
-/** "Incluye 2 salsas y 2 palitos" */
+/** "Incluye una salsa de soja y 1 par de palitos" */
 const formatIncludes = ({ salsas, palitos }: ProductIncludes): string => {
   const parts = [
-    salsas > 0 && `${salsas} ${salsas === 1 ? 'salsa' : 'salsas'}`,
-    palitos > 0 && `${palitos} ${palitos === 1 ? 'palito' : 'palitos'}`,
+    salsas > 0 && (salsas === 1 ? 'una salsa de soja' : `${salsas} salsas de soja`),
+    palitos > 0 && `${palitos} ${palitos === 1 ? 'par' : 'pares'} de palitos`,
   ].filter(Boolean);
   return `Incluye ${parts.join(' y ')}`;
 };
@@ -117,6 +121,8 @@ function ChoicePicker<T extends string | number>({
 }
 
 export function ProductRow({ product, withSheet = false }: ProductRowProps) {
+  // A novelty stands out: big photo with its seal, and its description even when the rest of the list leaves it out
+  const featured = isNovelty(product);
   const soldOut = !useIsAvailable()(product);
   const canOrder = useCanOrder();
   const addItem = useCartStore((state) => state.addItem);
@@ -219,7 +225,7 @@ export function ProductRow({ product, withSheet = false }: ProductRowProps) {
   const hasThumb = showImage || drawing !== undefined;
   // Next to the photo, three size chips don't fit a price in a row under 22rem (a phone, or a column of the
   // two-column grid): there they go full width, under the photo. The row's <li> is the container.
-  const fullWidthOnNarrow = hasThumb && '@max-[22rem]:col-span-2';
+  const fullWidthOnNarrow = hasThumb && !featured && '@max-[22rem]:col-span-2';
   const openSheet = withSheet ? () => setSheetOpen(true) : undefined;
 
   const priceLabel =
@@ -235,20 +241,30 @@ export function ProductRow({ product, withSheet = false }: ProductRowProps) {
 
   return (
     <article
-      className={cn('grid gap-4 py-5', hasThumb && 'grid-cols-[5.5rem_1fr] @max-[22rem]:gap-y-3 @md:grid-cols-[6.5rem_1fr]')}
+      className={cn(
+        'grid gap-4 py-5',
+        featured && hasThumb && '@md:grid-cols-[minmax(0,18rem)_1fr] @md:items-center @md:gap-6',
+        !featured && hasThumb && 'grid-cols-[5.5rem_1fr] @max-[22rem]:gap-y-3 @md:grid-cols-[6.5rem_1fr]',
+      )}
     >
       {drawing && <ProductIllustration icon={drawing} faded={soldOut} className="aspect-square rounded-xl" />}
       {showImage && imageUrl && (
-        <div className={cn('relative aspect-square overflow-hidden rounded-xl bg-sumi-2', soldOut && 'opacity-40 grayscale')}>
+        <div className={cn('relative overflow-hidden rounded-xl bg-sumi-2', featured ? 'aspect-5/4' : 'aspect-square', soldOut && 'opacity-40 grayscale')}>
           {/* The photo opens the sheet too; the name's button is the one for keyboards and screen readers */}
           {openSheet && (
             <button type="button" tabIndex={-1} aria-hidden onClick={openSheet} className="absolute inset-0 z-10 cursor-pointer" />
+          )}
+          {featured && (
+            <span className="absolute top-3 left-3 z-10 inline-flex h-9 -rotate-3 items-center rounded-md bg-shu px-3 font-title text-lg text-shu-fg shadow-md shadow-black/25">
+              {TAG_LABELS.nuevo}
+            </span>
           )}
           <Image
             src={imageUrl}
             alt={product.name}
             fill
-            sizes={MENU_PHOTO_SIZES}
+            sizes={featured ? FEATURED_PHOTO_SIZES : MENU_PHOTO_SIZES}
+            preload={featured}
             className="object-cover"
             onError={() => setFailedSrc(imageUrl)}
             // The error can fire before hydration attaches onError; catch already-broken images here
@@ -259,11 +275,12 @@ export function ProductRow({ product, withSheet = false }: ProductRowProps) {
         </div>
       )}
 
-      <div className={cn('flex min-w-0 flex-col gap-3', hasThumb && '@max-[22rem]:contents')}>
+      <div className={cn('flex min-w-0 flex-col gap-3', hasThumb && !featured && '@max-[22rem]:contents')}>
         <div className="relative min-w-0 space-y-1">
           <h3
             className={cn(
-              'font-title text-lg leading-snug text-balance wrap-anywhere sm:text-xl',
+              'font-title leading-snug text-balance wrap-anywhere',
+              featured ? 'text-2xl' : 'text-lg sm:text-xl',
               soldOut ? 'text-washi-muted' : 'text-washi',
             )}
           >
@@ -289,7 +306,7 @@ export function ProductRow({ product, withSheet = false }: ProductRowProps) {
               product.name
             )}
           </h3>
-          {product.description && !withSheet && <p className="text-sm leading-relaxed text-pretty text-washi-muted">{product.description}</p>}
+          {product.description && (!withSheet || featured) && <p className="text-sm leading-relaxed text-pretty text-washi-muted">{product.description}</p>}
           {product.tags && product.tags.length > 0 && !withSheet && (
             <ul className="flex flex-wrap gap-1.5 pt-1">
               {product.tags.map((tag) => (

@@ -278,11 +278,14 @@ El armado de la caja, dentro de la pestaña. Arriba, el selector de caja: dos ch
 - **Barra del armado:** es la placa crema de esta pantalla y reemplaza a "Ver pedido" mientras hay una caja en curso. Va pegada al pie (en escritorio, hasta 576px y a la derecha) y muestra la caja y lo cargado ("Caja grande · 15 piezas + 3 nigiris") y el total, sin barrita de progreso (no hay un número fijo que completar). Si lo cargado ya entra en la otra caja, abajo va el link "Así como está, entra en la caja chica". Su botón es `sumi` lleno cuando hay una acción ("Agregar · $ X", "Guardar · $ X", "Ver pedido") y contorneado con texto `sumi` a contraste completo cuando informa ("Faltan 5 piezas", "Hasta las 19:30"): deshabilitado no quiere decir ilegible.
 - **Pasado el corte:** rolls y nigiris con el nombre en `washi-muted` (sin bajar la opacidad del texto, que tiene que seguir leyéndose a 4,5:1) y el sello hueco "Hasta las 19:30", chips de caja apagados y un aviso con filete `hairline-strong` arriba del selector.
 
+### Novedad
+Un producto con la etiqueta `nuevo` ocupa todo el ancho de la lista: foto 5:4 (en el celular arriba del texto; desde `@md` al lado, 18rem), sello `shu` "Novedad" rotado −3° sobre la foto, nombre en 24px y la descripción a la vista. Uno por categoría como mucho.
+
 ### Próximamente (`ComingSoon`)
 Dos tiras cruzadas de lado a lado de la pantalla, una `shu` ("Próximamente") y otra `washi` ("En preparación"), en M PLUS Rounded con el ícono de rolls entre palabras. Corren parejo y en sentidos opuestos, como la cinta de un kaiten, y acompañan el scroll debajo de las pestañas. El contenido queda al 60% y sin uso. En desktop pasan por detrás del panel del pedido. Con movimiento reducido quedan quietas.
 
 ### Día especial
-En Combos: el sello kin "−15% hoy" junto al nombre (rotado −3°, como el sello hueco; nombre y sello cortan como dos piezas), y en cada chip de tamaño el precio de antes tachado en 12px y el de hoy en 700. Debajo de los chips, a la izquierda del "+", "Incluye 2 salsas y 2 palitos" del tamaño elegido (también los días comunes).
+En Combos: el sello kin "−15% hoy" junto al nombre (rotado −3°, como el sello hueco; nombre y sello cortan como dos piezas), y en cada chip de tamaño el precio de antes tachado en 12px y el de hoy en 700. Debajo de los chips, a la izquierda del "+", "Incluye una salsa de soja y 1 par de palitos" del tamaño elegido (también los días comunes).
 
 ### Checkout
 Una sola columna en el celular y dos desde `lg` (formulario a la izquierda, resumen pegado a la derecha). Los títulos de página van en el estilo Headline a 24px en el celular (36px desde `sm`), para que el formulario arranque en la primera pantalla. "← Volver al menú" tiene 44px de alto. El orden es: Tus datos, "¿Cómo lo recibís?", "¿Cómo pagás?", la línea "Para hoy", y al final el total y la placa "Enviar pedido por WhatsApp".

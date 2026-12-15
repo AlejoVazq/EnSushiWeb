@@ -1,7 +1,7 @@
 import type { ProductTag } from '@/types';
 
 export const TAG_LABELS: Record<ProductTag, string> = {
-  nuevo: 'Nuevo',
+  nuevo: 'Novedad',
   'mas-pedido': 'Más pedido',
   picante: 'Picante',
   veggie: 'Veggie',

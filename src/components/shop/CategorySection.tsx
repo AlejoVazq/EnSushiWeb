@@ -2,8 +2,9 @@
 
 import type { ReactNode } from 'react';
 
-import { getMenuByCategory, hasDayRestrictions } from '@/data/menu';
+import { getMenuByCategory, hasDayRestrictions, isNovelty } from '@/data/menu';
 import { useIsClient } from '@/hooks/useIsClient';
+import { cn } from '@/lib/cn';
 import { getNow } from '@/lib/schedule';
 import type { Category } from '@/types';
 
@@ -54,7 +55,7 @@ export function CategorySection({ category, children }: CategorySectionProps) {
     ) : (
       <ul className="grid border-t border-hairline @2xl:grid-cols-2 @2xl:gap-x-12">
         {products.map((product) => (
-          <li key={product.id} className="@container border-b border-hairline">
+          <li key={product.id} className={cn('@container border-b border-hairline', isNovelty(product) && '@2xl:col-span-2')}>
             <ProductRow product={product} withSheet={category.itemSheet} />
           </li>
         ))}
