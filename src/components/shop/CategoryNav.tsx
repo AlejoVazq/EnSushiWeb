@@ -4,7 +4,7 @@ import { useEffect, type ComponentType, type KeyboardEvent, type SVGProps } from
 
 import { BoxIcon, BurgerIcon, ChevronLeftIcon, ChevronRightIcon, DumplingIcon, RollsIcon, SauceIcon } from '@/components/ui/icons';
 import { MENU_CATEGORIES } from '@/data/menu';
-import { useRowScroll } from '@/hooks/useRowScroll';
+import { scrollRowTo, useRowScroll } from '@/hooks/useRowScroll';
 import { cn } from '@/lib/cn';
 import type { CategoryId } from '@/types';
 
@@ -68,8 +68,7 @@ export function CategoryNav({ active, onSelect }: CategoryNavProps) {
     const tab = list?.querySelector<HTMLElement>(`#${categoryTabId(active)}`);
     if (!list || !tab) return;
     const offset = tab.getBoundingClientRect().left - list.getBoundingClientRect().left;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    list.scrollBy({ left: offset - (list.clientWidth - tab.offsetWidth) / 2, behavior: reduced ? 'auto' : 'smooth' });
+    scrollRowTo(list, list.scrollLeft + offset - (list.clientWidth - tab.offsetWidth) / 2);
   }, [active, listRef]);
 
   // Arrow keys move between tabs (WAI-ARIA tabs pattern)
