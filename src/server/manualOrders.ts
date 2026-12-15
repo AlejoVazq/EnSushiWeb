@@ -7,6 +7,7 @@ import {
   MENU_CATEGORIES,
   getBuildItemsByGroup,
   getProductsByCategory,
+  isCategoryOpen,
 } from '@/data/menu';
 import { describeCombinations } from '@/lib/boxRules';
 import { cartTotal, lineMenuItems } from '@/lib/cartItems';
@@ -78,7 +79,7 @@ export const getStaffCatalog = async (date: Date): Promise<StaffCatalog> => {
   const live = await getLiveMenu(date);
   const isSoldOut = (id: string) => live.soldOut.includes(id);
 
-  const groups = MENU_CATEGORIES.filter((category) => category.id !== BUILD_CATEGORY_ID).map((category) => ({
+  const groups = MENU_CATEGORIES.filter((category) => category.id !== BUILD_CATEGORY_ID && isCategoryOpen(category.id)).map((category) => ({
     name: category.name,
     items:
       category.id === EXTRAS_CATEGORY_ID

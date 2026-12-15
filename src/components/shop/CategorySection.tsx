@@ -8,6 +8,7 @@ import { getNow } from '@/lib/schedule';
 import type { Category } from '@/types';
 
 import { categoryTabId } from './CategoryNav';
+import { ComingSoon } from './ComingSoon';
 import { ProductRow } from './ProductRow';
 
 interface CategorySectionProps {
@@ -42,6 +43,24 @@ export function CategorySection({ category, children }: CategorySectionProps) {
   // Sold-out products stay listed (greyed out) so regulars know they're only out for today
   const products = waitForClient ? [] : getMenuByCategory(category.id, isClient ? getNow() : PRERENDER_DATE);
 
+  const content =
+    children ??
+    (waitForClient ? (
+      <SkeletonRows />
+    ) : products.length === 0 ? (
+      <p className="rounded-xl border border-hairline px-6 py-10 text-center text-washi-muted">
+        Hoy no hay nada disponible en esta sección. ¡Volvé mañana!
+      </p>
+    ) : (
+      <ul className="grid border-t border-hairline @2xl:grid-cols-2 @2xl:gap-x-12">
+        {products.map((product) => (
+          <li key={product.id} className="@container border-b border-hairline">
+            <ProductRow product={product} withSheet={category.itemSheet} />
+          </li>
+        ))}
+      </ul>
+    ));
+
   return (
     <section id={category.id} role="tabpanel" aria-labelledby={categoryTabId(category.id)} className="@container animate-panel-in scroll-mt-33">
       <header className="mb-4 space-y-1">
@@ -49,22 +68,7 @@ export function CategorySection({ category, children }: CategorySectionProps) {
         <p className="text-washi-muted">{category.description}</p>
       </header>
 
-      {children ??
-        (waitForClient ? (
-          <SkeletonRows />
-        ) : products.length === 0 ? (
-          <p className="rounded-xl border border-hairline px-6 py-10 text-center text-washi-muted">
-            Hoy no hay nada disponible en esta sección. ¡Volvé mañana!
-          </p>
-        ) : (
-          <ul className="grid border-t border-hairline @2xl:grid-cols-2 @2xl:gap-x-12">
-            {products.map((product) => (
-              <li key={product.id} className="@container border-b border-hairline">
-                <ProductRow product={product} withSheet={category.itemSheet} />
-              </li>
-            ))}
-          </ul>
-        ))}
+      {category.comingSoon ? <ComingSoon>{content}</ComingSoon> : content}
     </section>
   );
 }

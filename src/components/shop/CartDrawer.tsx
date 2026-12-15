@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MinusIcon, PlusIcon, TrashIcon } from '@/components/ui/icons';
 import { Sheet } from '@/components/ui/Sheet';
 import { BUSINESS } from '@/config/business';
+import { BUILD_CATEGORY_ID, isCategoryOpen } from '@/data/menu';
 import { useCartTotals } from '@/hooks/useCartTotals';
 import { useIsAvailable, useSoldOutInCart } from '@/hooks/useLiveMenu';
 import { useCanOrder, useCartNotices, useScheduleStatus } from '@/hooks/useScheduleStatus';
@@ -185,7 +186,7 @@ export function CartDrawer({ layout, open = false, onClose, onCheckout, onEditBo
   const isAvailable = useIsAvailable();
   const soldOutInCart = useSoldOutInCart(items);
   const pastCutoff = useScheduleStatus()?.isPastPreorderCutoff ?? false;
-  const canEditBoxes = canOrder && !pastCutoff;
+  const canEditBoxes = canOrder && !pastCutoff && isCategoryOpen(BUILD_CATEGORY_ID);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [announcement, setAnnouncement] = useState('');

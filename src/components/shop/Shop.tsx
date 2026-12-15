@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { BUSINESS } from '@/config/business';
-import { BUILD_CATEGORY_ID, EXTRAS_CATEGORY_ID, MENU_CATEGORIES } from '@/data/menu';
+import { BUILD_CATEGORY_ID, EXTRAS_CATEGORY_ID, FIRST_CATEGORY_ID, MENU_CATEGORIES } from '@/data/menu';
 import { useLiveMenuSync } from '@/hooks/useLiveMenu';
 import { DESKTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useWarmMenuPhotos } from '@/hooks/useWarmMenuPhotos';
@@ -41,7 +41,7 @@ export function Shop() {
     setCartOpen(false);
     router.push('/checkout');
   };
-  const [activeCategory, setActiveCategory] = useState<CategoryId>(MENU_CATEGORIES[0]?.id ?? BUILD_CATEGORY_ID);
+  const [activeCategory, setActiveCategory] = useState<CategoryId>(FIRST_CATEGORY_ID);
   // Lives here so the box survives switching tabs, and "Editar" in the cart can load one
   const [boxDraft, setBoxDraft] = useState<BoxDraft>(EMPTY_BOX_DRAFT);
 
@@ -66,7 +66,8 @@ export function Shop() {
 
   return (
     <>
-      <div className="flex flex-1 flex-col">
+      {/* `clip` (not `hidden`, which would break the sticky nav): the "Próximamente" strips are wider than the screen */}
+      <div className="flex flex-1 flex-col overflow-x-clip">
         <SiteHeader onOpenCart={openCart} />
 
         <div className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start lg:gap-10">

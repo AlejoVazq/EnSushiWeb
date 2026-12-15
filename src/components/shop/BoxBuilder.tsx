@@ -12,7 +12,7 @@ import {
   getBuildItemById,
   getBuildItemsByGroup,
   isBoxItem,
-  isCategoryShown,
+  isCategoryOpen,
 } from '@/data/menu';
 import { useIsAvailable } from '@/hooks/useLiveMenu';
 import { useCanOrder, useScheduleStatus } from '@/hooks/useScheduleStatus';
@@ -284,7 +284,7 @@ export function BoxBuilder({ draft, onDraftChange, onOpenCart }: BoxBuilderProps
       {blocked && (
         <p className="rounded-xl bg-hora px-4 py-3 text-sm leading-relaxed text-hora-fg">
           Los rolls y nigiris se piden hasta las {preorderCutoff}.
-          {isCategoryShown(EXTRAS_CATEGORY_ID) && ' Los acompañamientos siguen disponibles en su pestaña.'}
+          {isCategoryOpen(EXTRAS_CATEGORY_ID) && ' Los acompañamientos siguen disponibles en su pestaña.'}
         </p>
       )}
 

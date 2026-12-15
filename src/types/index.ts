@@ -17,6 +17,8 @@ export interface Category {
   description: string;
   /** Left out of the menu (no tab) and of the cart's suggestions, without deleting its items */
   hidden?: boolean;
+  /** Its tab shows the contents behind the "Próximamente" strips: visible, but nothing can be ordered from it */
+  comingSoon?: boolean;
   /** Each product's name opens a sheet with its photo and what it has; the list shows no descriptions */
   itemSheet?: boolean;
 }

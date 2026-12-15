@@ -17,7 +17,7 @@ import type {
 
 /**
  * Single source of truth for the catalog.
- * Everything has its real price except the acompañamientos (PRICE_TBD), whose tab is hidden for now.
+ * Everything has its real price except the acompañamientos (PRICE_TBD), whose tab is "Próximamente" for now.
  */
 
 // ─── Categories (display order) ─────────────────────────────────────────────
@@ -27,14 +27,16 @@ export const CATEGORIES: readonly Category[] = [
     id: 'arma-tu-combo',
     name: 'Arma tu combo',
     description: `Elegí una caja y llenala con rolls de autor y nigiris (hasta las ${BUSINESS.schedule.preorderCutoff}).`,
+    // Until its photos are ready; delete this line to open it
+    comingSoon: true,
   },
   { id: 'sushiburgers', name: 'Sushiburgers', description: 'Nuestra fusión: arroz crocante en formato burger.', itemSheet: true },
   {
     id: 'acompanamientos',
     name: 'Acompañamientos',
     description: 'Para sumar a tu pedido. Se piden solos, también después de las 19:30.',
-    // Hidden until their prices and the gyosas' flavors are defined
-    hidden: true,
+    // Until their prices and the gyosas' flavors are defined; delete this line to open it
+    comingSoon: true,
   },
   { id: 'combos', name: 'Combos', description: 'Selecciones de la casa para compartir.' },
   { id: 'salsas', name: 'Salsas & complementos', description: 'Porciones extra para acompañar.' },
@@ -43,7 +45,12 @@ export const CATEGORIES: readonly Category[] = [
 /** The tabs the menu shows, in order */
 export const MENU_CATEGORIES: readonly Category[] = CATEGORIES.filter((category) => !category.hidden);
 
-export const isCategoryShown = (id: CategoryId): boolean => MENU_CATEGORIES.some((category) => category.id === id);
+/** Has a tab and can be ordered from: neither hidden nor "Próximamente" */
+export const isCategoryOpen = (id: CategoryId): boolean =>
+  MENU_CATEGORIES.some((category) => category.id === id && !category.comingSoon);
+
+/** The tab the menu opens on */
+export const FIRST_CATEGORY_ID: CategoryId = 'sushiburgers';
 
 // ─── "Arma tu combo" builder ─────────────────────────────────────────────────
 
@@ -87,7 +94,7 @@ export const getBoxSize = (id: BuildBoxSizeId): BuildBoxSize | undefined =>
 /** Groups that fill the box and stop at the preorder cutoff; the rest go to the order on their own */
 const BOX_GROUPS: readonly BuildItemGroup[] = ['rolls', 'nigiris'];
 
-/** Placeholder until the real prices are defined: the acompañamientos (their tab is hidden until then) */
+/** Placeholder until the real prices are defined: the acompañamientos (their tab is "Próximamente" until then, and shows no prices) */
 const PRICE_TBD = 1000;
 
 export const BUILD_ITEM_GROUPS: readonly { id: BuildItemGroup; name: string }[] = [
@@ -189,13 +196,16 @@ const comboSizes = (p15: number, p25: number, p40: number): ProductVariant[] => 
   { pieces: 40, price: p40, includes: { salsas: 3, palitos: 3 } },
 ];
 
-/** Express combo in 15/25/40 pieces, image path derived from its id; `hasPhoto: false` until its photo is in public/images/menu */
+/**
+ * Express combo in 15/25/40 pieces. Its photo is named after its id, or after `photoOf`'s while it borrows another
+ * combo's. Photos are square, cropped with the food in the middle.
+ */
 const combo = (
   id: string,
   name: string,
   description: string,
   variants: ProductVariant[],
-  { hasPhoto = true }: { hasPhoto?: boolean } = {},
+  { photoOf = id }: { photoOf?: string } = {},
 ): SizedProduct => ({
   id,
   type: 'sized',
@@ -204,7 +214,7 @@ const combo = (
   name,
   description,
   variants,
-  ...(hasPhoto && { imageUrl: `/images/menu/${id}.jpg` }),
+  imageUrl: `/images/menu/${photoOf}-centrada.jpg`,
   available: true,
 });
 
@@ -221,7 +231,8 @@ export const PRODUCTS: readonly Product[] = [
   combo('combo-kanituna', 'Combo Kanituna', 'Kanikama y atún.', comboSizes(20000, 36000, 45000)),
   combo('combo-green', 'Combo Green', 'Mango y ciboulette.', comboSizes(22000, 38000, 47000)),
   combo('combo-ensushi', 'Combo Ensushi', 'Salmón, veggie y kanikama.', comboSizes(29000, 45000, 52000)),
-  combo('combo-tunasalm', 'Combo TunaSalm', 'Salmón y atún.', comboSizes(25000, 42000, 50000), { hasPhoto: false }),
+  // TODO: its own photo; for now it repeats Combo Salmón's
+  combo('combo-tunasalm', 'Combo TunaSalm', 'Salmón y atún.', comboSizes(25000, 42000, 50000), { photoOf: 'combo-salmon' }),
   combo('combo-salmon', 'Combo Salmón', 'Salmón.', comboSizes(34000, 53000, 64000)),
   combo('combo-ocean-duo', 'Combo Ocean Duo', 'Salmón y langostinos.', comboSizes(31000, 50000, 60000)),
 
@@ -248,7 +259,7 @@ export const PRODUCTS: readonly Product[] = [
     name: 'SushiBurger Langostinos',
     description: 'Langostinos empanados en panko, palta y queso philly entre dos panes de arroz empanizados y fritos. Incluye nachos y guacamole.',
     price: 14000,
-    imageUrl: '/images/menu/sb-langos.jpg',
+    imageUrl: '/images/menu/sb-langos-centrada.jpg',
   }),
   express({
     id: 'sb-atun-ciboulette',

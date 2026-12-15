@@ -4,6 +4,7 @@ import {
   MENU_CATEGORIES,
   PRODUCTS,
   getBuildItemsByGroup,
+  isCategoryOpen,
 } from '@/data/menu';
 import { getShopDate } from '@/lib/schedule';
 import type { LiveMenu, StaffMenu, StaffMenuItem } from '@/types/pedidos';
@@ -15,9 +16,9 @@ import { getDb } from './db';
  * date, so they're gone the next day without anyone undoing them.
  */
 
-/** The items of each tab, as the shop sees them in its app (hidden tabs aren't there) */
+/** The items of each tab, as the shop sees them in its app (hidden tabs and unopened acompañamientos aren't there) */
 const menuGroups = (): { name: string; items: { id: string; name: string; available: boolean }[] }[] =>
-  MENU_CATEGORIES.map((category) => {
+  MENU_CATEGORIES.filter((category) => category.id !== EXTRAS_CATEGORY_ID || isCategoryOpen(category.id)).map((category) => {
     if (category.id === BUILD_CATEGORY_ID) {
       return { name: category.name, items: [...getBuildItemsByGroup('rolls'), ...getBuildItemsByGroup('nigiris')] };
     }

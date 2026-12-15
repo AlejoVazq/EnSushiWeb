@@ -24,7 +24,7 @@ const menuPhotos = (): string[] => [
 ];
 
 /**
- * The menu opens on Arma tu combo, with no photos; the other tabs only fetch theirs when tapped, and on a weak
+ * The menu opens on one tab; the other tabs only fetch theirs when tapped, and on a weak
  * signal they pop in a second or two later. Once the page is idle, fetch them at low priority so the tabs open
  * with their photos ready. Skipped when the phone asks to save data or is on 2G.
  */

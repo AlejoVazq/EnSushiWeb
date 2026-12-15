@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/ui/icons';
-import { EXTRAS_CATEGORY_ID, getBuildItemsByGroup, getProductsByCategory, isCategoryShown } from '@/data/menu';
+import { EXTRAS_CATEGORY_ID, getBuildItemsByGroup, getProductsByCategory, isCategoryOpen } from '@/data/menu';
 import { useIsAvailable } from '@/hooks/useLiveMenu';
 import { getNow } from '@/lib/schedule';
 import { formatUnits } from '@/lib/cartLine';
@@ -92,8 +92,8 @@ export function CartSuggestions() {
   const { rowRef, edges, scroll } = useRowScroll();
   const isAvailable = useIsAvailable();
 
-  // Only while their tab is on the menu
-  const extrasShown = isCategoryShown(EXTRAS_CATEGORY_ID);
+  // Only while their tab can be ordered from
+  const extrasShown = isCategoryOpen(EXTRAS_CATEGORY_ID);
   const extras = extrasShown ? getBuildItemsByGroup('acompanamientos').filter(isAvailable) : [];
   // Salsas without a required option can be added straight away
   const salsas = getProductsByCategory('salsas', getNow()).filter(isPlainProduct).filter((product) => !product.option && isAvailable(product));

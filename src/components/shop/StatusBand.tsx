@@ -1,6 +1,7 @@
 'use client';
 
 import { BUSINESS } from '@/config/business';
+import { BUILD_CATEGORY_ID, isCategoryOpen } from '@/data/menu';
 import { useScheduleStatus, useSpecialDay } from '@/hooks/useScheduleStatus';
 import { getSimulatedNow, type ScheduleStatus } from '@/lib/schedule';
 
@@ -30,7 +31,7 @@ const getBandCopy = (status: ScheduleStatus): BandCopy => {
       detail: status.nextOpening ? `Abrimos ${status.nextOpening} a las ${operatingHours.open}.` : null,
     };
   }
-  const cutoff = status.isPreorderAvailable ? `Rolls y nigiris hasta las ${preorderCutoff}` : null;
+  const cutoff = isCategoryOpen(BUILD_CATEGORY_ID) && status.isPreorderAvailable ? `Rolls y nigiris hasta las ${preorderCutoff}` : null;
   if (!status.isStoreOpen) {
     return { lead: `Abrimos hoy a las ${operatingHours.open}`, detail: cutoff ?? 'Ya podés mandar tu pedido' };
   }

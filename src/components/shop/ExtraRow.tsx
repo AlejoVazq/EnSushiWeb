@@ -1,6 +1,6 @@
 'use client';
 
-import { getBuildItemsByGroup } from '@/data/menu';
+import { EXTRAS_CATEGORY_ID, getBuildItemsByGroup, isCategoryOpen } from '@/data/menu';
 import { useIsAvailable } from '@/hooks/useLiveMenu';
 import { useCanOrder } from '@/hooks/useScheduleStatus';
 import { formatUnits } from '@/lib/cartLine';
@@ -24,7 +24,9 @@ export function ExtraRow({ item }: { item: BuildItem }) {
           {item.name}
         </h3>
         <p className="text-sm text-washi-muted tabular-nums">
-          {formatUnits(item.step, item.unitLabel)} · {formatPrice(item.price)}
+          {formatUnits(item.step, item.unitLabel)}
+          {/* Placeholder prices until the tab opens: not shown */}
+          {isCategoryOpen(EXTRAS_CATEGORY_ID) && ` · ${formatPrice(item.price)}`}
         </p>
       </div>
       {!available ? (

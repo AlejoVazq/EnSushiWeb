@@ -60,6 +60,12 @@
   /* Barra "Ver pedido" al aparecer */
   --animate-bar-up: bar-up 300ms cubic-bezier(0.22, 1, 0.36, 1);
 
+  /* Tiras de "Próximamente": corren parejo y sin fin, como la cinta de un kaiten; se mueve justo una mitad */
+  --animate-strip-run: strip-run 70s linear infinite;
+
+  @keyframes strip-run {
+    to { transform: translateX(-50%); }
+  }
   @keyframes panel-in {
     from { opacity: 0; transform: translateY(8px); }
   }
