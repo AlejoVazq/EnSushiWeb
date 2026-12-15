@@ -154,6 +154,13 @@ export const SauceIcon = (props: IconProps) => (
   </svg>
 );
 
+export const MailIcon = (props: IconProps) => (
+  <svg {...base} {...props}>
+    <rect x="3" y="5" width="18" height="14" rx="3" />
+    <path d="M4 7.5l8 6 8-6" />
+  </svg>
+);
+
 export const InstagramIcon = (props: IconProps) => (
   <svg {...base} {...props}>
     <rect x="3" y="3" width="18" height="18" rx="5" />

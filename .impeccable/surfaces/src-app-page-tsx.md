@@ -9,7 +9,7 @@ related_targets: ["src/components/shop/Shop.tsx"]
 Tienda (menú, Arma tu combo, carrito, checkout). Modo: Operate. Fase actual: menú (header, banda de estado, pestañas, filas, pie). Arma tu combo se rehace en el Paso 10; carrito y checkout en la Fase 7.
 
 ## Decisiones confirmadas
-- Pie (2026-11-12, variante B de `.impeccable/mocks/decision/footer.html`): `SiteFooter` con logo, retiro, horario y correo; botones grandes de WhatsApp e Instagram con el dato al lado; fila fina con Privacidad, Términos, Cookies, Botón de arrepentimiento y Defensa del consumidor; solo "© 2026 EnSushi" (sin nombre ni CUIT del titular). El texto viejo de portada se borró.
+- Pie (2026-12-15, opción B entre tres; reemplaza al de 2026-11-12, que ocupaba 732px): botones WhatsApp, Instagram y Correo con su nombre, dirección y horario centrados, y debajo Privacidad, Términos, Cookies, Botón de arrepentimiento y Defensa del consumidor. Sin logo ni ©; el número y el correo no van escritos.
 - En la fila del menú el menos con 1 saca el producto (2026-11-12; antes no bajaba de 1).
 - Carrito sigue diciendo "Total".
 - Error de campos en rosa frío propio, nunca bermellón.

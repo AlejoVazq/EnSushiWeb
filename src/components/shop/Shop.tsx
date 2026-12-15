@@ -9,7 +9,7 @@ import { useLiveMenuSync } from '@/hooks/useLiveMenu';
 import { DESKTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useWarmMenuPhotos } from '@/hooks/useWarmMenuPhotos';
 import { cn } from '@/lib/cn';
-import { toBoxInput } from '@/store/useCartStore';
+import { toBoxInput, useCartStore } from '@/store/useCartStore';
 import type { BoxCartItem, CategoryId } from '@/types';
 import { SiteFooter } from '@/components/site/SiteFooter';
 
@@ -66,6 +66,7 @@ export function Shop() {
   const boxLock = useBoxLock();
   const builderBarShown = activeCategory === BUILD_CATEGORY_ID && isBoxBarShown(boxDraft, boxLock);
 
+  const hasItems = useCartStore((state) => state.items.length > 0);
   const comingSoon = !isCategoryOpen(activeCategory);
 
   return (
@@ -106,8 +107,8 @@ export function Shop() {
           </aside>
         </div>
 
-        {/* Room for the floating "Ver pedido" bar on the phone and the tablet */}
-        {!comingSoon && <SiteFooter className="pb-32 lg:pb-10" />}
+        {/* Room for the floating "Ver pedido" bar on the phone and the tablet, only while it's there */}
+        {!comingSoon && <SiteFooter className={cn(hasItems && 'max-lg:pb-28')} />}
       </div>
 
       {!cartOpen && !builderBarShown && <FloatingCartBar onOpenCart={openCart} />}

@@ -1,8 +1,7 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import type { ComponentType, SVGProps } from 'react';
 
-import { InstagramIcon, WhatsAppIcon } from '@/components/ui/icons';
+import { InstagramIcon, MailIcon, WhatsAppIcon } from '@/components/ui/icons';
 import { BUSINESS } from '@/config/business';
 import { CONSUMER_DEFENSE, LEGAL_PAGES } from '@/config/legal';
 import { cn } from '@/lib/cn';
@@ -12,77 +11,43 @@ interface ContactButtonProps {
   href: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   name: string;
+  /** The number, handle or address: on hover and for screen readers, there's no room to write it */
   detail: string;
 }
 
-/** Thumb-sized link with the data next to it, so it also works as plain contact info */
 function ContactButton({ href, icon: Icon, name, detail }: ContactButtonProps) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="flex min-h-16 items-center gap-3 rounded-2xl border border-hairline-strong bg-sumi-1 px-4 py-3 transition hover:border-washi hover:bg-sumi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-washi active:scale-[0.98]"
+      title={detail}
+      className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-hairline-strong bg-sumi-1 text-sm font-bold transition hover:border-washi hover:bg-sumi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-washi active:scale-[0.98] max-[22rem]:gap-1 max-[22rem]:text-[0.8125rem] md:px-5"
     >
-      <Icon className="size-6.5 shrink-0" />
-      <span className="min-w-0">
-        <span className="block font-bold">{name}</span>
-        <span className="block truncate text-sm text-washi-muted">{detail}</span>
-      </span>
+      <Icon className="size-5 shrink-0 max-[22rem]:size-4" />
+      {name}
+      <span className="sr-only">: {detail}</span>
     </a>
   );
 }
 
-const labelClassName = 'text-xs text-washi-muted';
-const linkClassName =
-  'underline decoration-hairline-strong underline-offset-4 transition hover:decoration-washi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-washi';
+const legalLinkClassName =
+  'transition hover:text-washi hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-washi';
 
 interface SiteFooterProps {
-  /** Extra room at the bottom on the menu, where the "Ver pedido" bar floats over the page */
+  /** Extra room at the bottom on the menu, while the "Ver pedido" bar floats over the page */
   className?: string;
 }
 
-/** Contact, social and legal links, on the menu and on the legal pages */
+/** Contact, address, hours and legal links in a few lines, on the menu and on the legal pages */
 export function SiteFooter({ className }: SiteFooterProps) {
   const { operatingHours } = BUSINESS.schedule;
 
   return (
     <footer className="border-t border-hairline">
-      <div className={cn('mx-auto max-w-7xl px-4 pt-10 pb-10 sm:px-6', className)}>
-        <div className="grid gap-6 md:grid-cols-2 md:items-start md:gap-12">
-          <div>
-            {/* The logo is white: tinted graphite on the light theme until there's a dark version */}
-            <Image
-              src="/logo.png"
-              alt={BUSINESS.name}
-              width={85}
-              height={28}
-              className="h-7 w-auto opacity-85 brightness-0"
-            />
-            <p className="mt-1 text-sm text-washi-muted">Sushi de autor en Arrecifes.</p>
-            <dl className="mt-6 grid grid-cols-2 gap-x-5 gap-y-4">
-              <div>
-                <dt className={labelClassName}>Retiro</dt>
-                <dd className="mt-0.5">{BUSINESS.pickup.address}</dd>
-              </div>
-              <div>
-                <dt className={labelClassName}>{describeOpenDays()}</dt>
-                <dd className="mt-0.5 tabular-nums">
-                  {operatingHours.open} a {operatingHours.close}
-                </dd>
-              </div>
-              <div className="col-span-2">
-                <dt className={labelClassName}>Correo</dt>
-                <dd className="mt-0.5 break-all">
-                  <a href={`mailto:${BUSINESS.contact.email}`} className={linkClassName}>
-                    {BUSINESS.contact.email}
-                  </a>
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="grid gap-2.5 sm:grid-cols-2">
+      <div className={cn('mx-auto max-w-7xl px-4 pt-3.5 pb-3 text-center sm:px-6 md:pt-5 md:pb-5', className)}>
+        <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+          <div className="grid grid-cols-3 gap-2">
             <ContactButton
               href={`https://wa.me/${BUSINESS.whatsappNumber}`}
               icon={WhatsAppIcon}
@@ -95,36 +60,31 @@ export function SiteFooter({ className }: SiteFooterProps) {
               name="Instagram"
               detail={BUSINESS.contact.instagram.handle}
             />
+            <ContactButton href={`mailto:${BUSINESS.contact.email}`} icon={MailIcon} name="Correo" detail={BUSINESS.contact.email} />
           </div>
+          <p className="text-[0.8125rem] leading-snug font-medium text-balance tabular-nums md:text-sm">
+            {BUSINESS.pickup.address} · {describeOpenDays()}, {operatingHours.open} a {operatingHours.close}
+          </p>
         </div>
 
-        <div className="mt-8 flex flex-col gap-4 border-t border-hairline pt-4 md:flex-row md:items-start md:justify-between">
-          <nav aria-label="Información legal">
-            <ul className="flex flex-wrap gap-x-5 text-sm text-washi-muted">
-              {LEGAL_PAGES.map((page) => (
-                <li key={page.href}>
-                  <Link
-                    href={page.href}
-                    className="inline-flex min-h-11 items-center transition hover:text-washi hover:underline focus-visible:outline-2 focus-visible:outline-washi"
-                  >
-                    {page.label}
-                  </Link>
-                </li>
-              ))}
-              <li>
-                <a
-                  href={CONSUMER_DEFENSE.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center transition hover:text-washi hover:underline focus-visible:outline-2 focus-visible:outline-washi"
-                >
-                  {CONSUMER_DEFENSE.label}
-                </a>
+        {/* The revocation button and the consumer-defense link have to be in plain sight: never behind a menu */}
+        <nav
+          aria-label="Información legal"
+          className="mt-1 text-xs leading-6 text-washi-muted md:mt-3 md:flex md:justify-between"
+        >
+          <ul className="flex flex-wrap justify-center gap-x-4">
+            {LEGAL_PAGES.map((page) => (
+              <li key={page.href}>
+                <Link href={page.href} className={cn('inline-block', legalLinkClassName)}>
+                  {page.shortLabel ?? page.label}
+                </Link>
               </li>
-            </ul>
-          </nav>
-          <p className="shrink-0 text-xs text-washi-muted md:pt-3.5">© 2026 {BUSINESS.name}</p>
-        </div>
+            ))}
+          </ul>
+          <a href={CONSUMER_DEFENSE.url} target="_blank" rel="noopener noreferrer" className={cn('inline-block', legalLinkClassName)}>
+            {CONSUMER_DEFENSE.label} <span className="underline underline-offset-2">{CONSUMER_DEFENSE.linkLabel}</span>
+          </a>
+        </nav>
       </div>
     </footer>
   );
