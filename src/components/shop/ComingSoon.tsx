@@ -38,27 +38,30 @@ function Strip({ children, className, reverse = false }: StripProps) {
   );
 }
 
-/**
- * A category still being prepared (`Category.comingSoon`): its contents stay visible behind two crossed strips that
- * run like sushi belts, but can't be used. The strips follow the scroll and span the whole screen, passing behind
- * the order panel on desktop (the shop clips what sticks out sideways).
- */
+/** The contents of a category still being prepared (`Category.comingSoon`): visible, but can't be used */
 export function ComingSoon({ children }: { children: ReactNode }) {
   return (
-    <div className="relative isolate min-h-80">
+    <>
       <p className="sr-only">Próximamente: lo estamos preparando y todavía no se puede pedir.</p>
       <div inert className="opacity-60 select-none">
         {children}
       </div>
-      <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1/2 w-[150vw] -translate-x-1/2">
-        {/* Below the header and the tabs; short, so the end of the section doesn't push the strips up under them */}
-        <div className="sticky top-33 h-80">
-          <Strip reverse className="top-55 rotate-[9deg] bg-washi text-sumi lg:rotate-[5deg]">
-            En preparación
-          </Strip>
-          <Strip className="top-43 -rotate-[13deg] bg-shu text-shu-fg lg:-rotate-[7deg]">Próximamente</Strip>
-        </div>
-      </div>
+    </>
+  );
+}
+
+/**
+ * Two crossed strips that run like sushi belts over a "Próximamente" tab. That tab is exactly one screen and doesn't
+ * scroll (`data-coming-soon`, globals.css), so they're placed against the screen and always show whole. The shop
+ * clips what sticks out sideways, and the order panel goes in front.
+ */
+export function ComingSoonStrips() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute top-[64%] left-1/2 w-[150vw] -translate-x-1/2 animate-fade-in">
+      <Strip reverse className="top-12 rotate-[9deg] bg-washi text-sumi lg:rotate-[5deg]">
+        En preparación
+      </Strip>
+      <Strip className="top-0 -rotate-[13deg] bg-shu text-shu-fg lg:-rotate-[7deg]">Próximamente</Strip>
     </div>
   );
 }

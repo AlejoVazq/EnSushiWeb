@@ -285,7 +285,7 @@ Mientras haya más pestañas hacia un lado, una flecha en un círculo `washi` (3
 Un producto con la etiqueta `nuevo` ocupa todo el ancho de la lista: foto 5:4 (en el celular arriba del texto; desde `@md` al lado, 18rem), sello `shu` "Novedad" rotado −3° sobre la foto, nombre en 24px y la descripción a la vista. Uno por categoría como mucho.
 
 ### Próximamente (`ComingSoon`)
-Dos tiras cruzadas de lado a lado de la pantalla, una `shu` ("Próximamente") y otra `washi` ("En preparación"), en M PLUS Rounded con el ícono de rolls entre palabras. Corren parejo y en sentidos opuestos, como la cinta de un kaiten, y acompañan el scroll debajo de las pestañas. El contenido queda al 60% y sin uso. En desktop pasan por detrás del panel del pedido. Con movimiento reducido quedan quietas.
+Dos tiras cruzadas de lado a lado de la pantalla, una `shu` ("Próximamente") y otra `washi` ("En preparación"), en M PLUS Rounded con el ícono de rolls entre palabras. Corren parejo y en sentidos opuestos, como la cinta de un kaiten. La pestaña ocupa justo una pantalla y no se scrollea (decisión del dueño): el contenido se corta abajo, no hay pie y las tiras quedan fijas al 64% del alto, siempre enteras. El contenido queda al 60% y sin uso. En desktop pasan por detrás del panel del pedido. Con movimiento reducido quedan quietas.
 
 ### Día especial
 En Combos: el sello kin "−15% hoy" junto al nombre (rotado −3°, como el sello hueco; nombre y sello cortan como dos piezas), y en cada chip de tamaño el precio de antes tachado en 12px y el de hoy en 700. Debajo de los chips, a la izquierda del "+", "Incluye una salsa de soja y 1 par de palitos" del tamaño elegido (también los días comunes).

@@ -4,10 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { BUSINESS } from '@/config/business';
-import { BUILD_CATEGORY_ID, EXTRAS_CATEGORY_ID, FIRST_CATEGORY_ID, MENU_CATEGORIES } from '@/data/menu';
+import { BUILD_CATEGORY_ID, EXTRAS_CATEGORY_ID, FIRST_CATEGORY_ID, MENU_CATEGORIES, isCategoryOpen } from '@/data/menu';
 import { useLiveMenuSync } from '@/hooks/useLiveMenu';
 import { DESKTOP_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useWarmMenuPhotos } from '@/hooks/useWarmMenuPhotos';
+import { cn } from '@/lib/cn';
 import { toBoxInput } from '@/store/useCartStore';
 import type { BoxCartItem, CategoryId } from '@/types';
 import { SiteFooter } from '@/components/site/SiteFooter';
@@ -16,6 +17,7 @@ import { BoxBuilder, EMPTY_BOX_DRAFT, isBoxBarShown, useBoxLock, type BoxDraft }
 import { CART_PANEL_TITLE_ID, CartDrawer } from './CartDrawer';
 import { CategoryNav } from './CategoryNav';
 import { CategorySection } from './CategorySection';
+import { ComingSoonStrips } from './ComingSoon';
 import { ExtrasList } from './ExtraRow';
 import { FloatingCartBar } from './FloatingCartBar';
 import { SiteHeader } from './SiteHeader';
@@ -64,10 +66,15 @@ export function Shop() {
   const boxLock = useBoxLock();
   const builderBarShown = activeCategory === BUILD_CATEGORY_ID && isBoxBarShown(boxDraft, boxLock);
 
+  const comingSoon = !isCategoryOpen(activeCategory);
+
   return (
     <>
-      {/* `clip` (not `hidden`, which would break the sticky nav): the "Próximamente" strips are wider than the screen */}
-      <div className="flex flex-1 flex-col overflow-x-clip">
+      {/* A "Próximamente" tab is exactly one screen, with nothing to scroll: its contents are cut at the bottom and the footer waits */}
+      <div
+        data-coming-soon={comingSoon || undefined}
+        className={cn('flex flex-col', comingSoon ? 'relative h-dvh flex-none overflow-clip' : 'flex-1')}
+      >
         <SiteHeader onOpenCart={openCart} />
 
         <div className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start lg:gap-10">
@@ -90,6 +97,9 @@ export function Shop() {
             ))}
           </main>
 
+          {/* After the menu and before the order panel, so it passes between them */}
+          {comingSoon && <ComingSoonStrips key={activeCategory} />}
+
           {/* The column is reserved from the first paint; its contents wait for the clock and the saved cart */}
           <aside className="sticky top-14 hidden pt-4 lg:block">
             {isDesktop && <CartDrawer layout="panel" onClose={() => {}} onCheckout={checkout} onEditBox={editBox} />}
@@ -97,7 +107,7 @@ export function Shop() {
         </div>
 
         {/* Room for the floating "Ver pedido" bar on the phone and the tablet */}
-        <SiteFooter className="pb-32 lg:pb-10" />
+        {!comingSoon && <SiteFooter className="pb-32 lg:pb-10" />}
       </div>
 
       {!cartOpen && !builderBarShown && <FloatingCartBar onOpenCart={openCart} />}

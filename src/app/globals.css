@@ -108,6 +108,12 @@ html:has(dialog[open]) {
   overflow: hidden;
 }
 
+/* Una pestaña en "Próximamente" ocupa justo la pantalla: nada para scrollear, ni el rebote de iOS */
+html:has([data-coming-soon]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 /* Todo botón se hunde al presionarlo (rápido) y vuelve con la curva de la marca */
 @layer base {
   button:not(:disabled):active {
