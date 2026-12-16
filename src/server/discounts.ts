@@ -19,6 +19,7 @@ interface CodeRow {
   valid_until: string | null;
   max_uses: number | null;
   once_per_customer: boolean;
+  open_to_guests: boolean;
   active: boolean;
   /** DiscountSection ids; anything else (a section that no longer exists) is ignored */
   excludes: string[] | null;
@@ -43,6 +44,7 @@ const toStaffCode = (row: CodeRow): StaffDiscountCode => ({
   validUntil: row.valid_until,
   maxUses: row.max_uses,
   oncePerCustomer: row.once_per_customer,
+  openToGuests: row.open_to_guests,
   active: row.active,
   excludes: sectionsOf(row.excludes ?? []),
   uses: row.uses ?? 0,
@@ -59,15 +61,17 @@ const toDefinition = (row: CodeRow): DiscountCode => ({
   ...((row.excludes?.length ?? 0) > 0 && { excludes: sectionsOf(row.excludes ?? []) }),
 });
 
-export type ServerCodeCheck = { ok: true; definition: DiscountCode } | { ok: false; error: string };
+export type ServerCodeCheck = { ok: true; definition: DiscountCode; openToGuests: boolean } | { ok: false; error: string };
 
 /**
  * A typed code against the database: null if it isn't there (it may still be one of the site's own codes).
- * Dates are checked later by lookUpCode, like any other code; here, paused codes and use limits.
+ * Dates are checked later by lookUpCode, like any other code; here, paused codes and use limits. Whether a guest
+ * may use it (`openToGuests`) is for the caller to enforce: the shop's app loads orders without an account too.
  */
 export const checkServerCode = async (
   input: string,
-  customerId: string | null,
+  /** Who uses it, for "once per customer"; the phone (normalized) is known only once the order arrives */
+  who: { customerId: string | null; phone?: string },
   /** An order being edited: it doesn't count as a use of its own code */
   exceptOrderId?: string,
 ): Promise<ServerCodeCheck | null> => {
@@ -82,14 +86,17 @@ export const checkServerCode = async (
   if (row.max_uses !== null && (row.uses ?? 0) >= row.max_uses) {
     return { ok: false, error: 'Ese código ya se usó todas las veces que se podía.' };
   }
-  if (row.once_per_customer && customerId) {
+  // A guest has no account to count by: on codes open to them, the phone counts too
+  const phone = row.open_to_guests ? (who.phone ?? null) : null;
+  if (row.once_per_customer && (who.customerId || phone)) {
     const [mine] = await db.query<{ count: number }>(
-      "SELECT count(*)::int AS count FROM orders WHERE discount_code = $1 AND customer_id = $2 AND status <> 'rechazado'",
-      [code, customerId],
+      `SELECT count(*)::int AS count FROM orders
+       WHERE discount_code = $1 AND (customer_id = $2::text OR phone = $3::text) AND status <> 'rechazado'`,
+      [code, who.customerId, phone],
     );
     if ((mine?.count ?? 0) > 0) return { ok: false, error: 'Ya usaste este código.' };
   }
-  return { ok: true, definition: toDefinition(row) };
+  return { ok: true, definition: toDefinition(row), openToGuests: row.open_to_guests };
 };
 
 // ─── The shop's app ─────────────────────────────────────────────────────────
@@ -141,6 +148,7 @@ export const parseCodeInput = (body: unknown, base?: StaffDiscountCodeInput): Co
   }
 
   const oncePerCustomer = pick('oncePerCustomer') === true;
+  const openToGuests = pick('openToGuests') === true;
   const active = pick('active') !== false;
 
   const rawExcludes = pick('excludes') ?? [];
@@ -148,7 +156,7 @@ export const parseCodeInput = (body: unknown, base?: StaffDiscountCodeInput): Co
   const excludes = sectionsOf(rawExcludes);
   if (excludes.length === DISCOUNT_SECTIONS.length) return { ok: false, error: 'Si no aplica a ningún apartado, no descuenta nada.' };
 
-  return { ok: true, input: { code, kind, value, validFrom, validUntil, maxUses, oncePerCustomer, active, excludes } };
+  return { ok: true, input: { code, kind, value, validFrom, validUntil, maxUses, oncePerCustomer, openToGuests, active, excludes } };
 };
 
 export type CodeWriteResult = { ok: true; code: StaffDiscountCode } | { ok: false; status: number; error: string };
@@ -163,12 +171,13 @@ const readCode = async (code: string): Promise<StaffDiscountCode | null> => {
 export const createCode = async (body: unknown): Promise<CodeWriteResult> => {
   const parsed = parseCodeInput(body);
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
-  const { code, kind, value, validFrom, validUntil, maxUses, oncePerCustomer, active, excludes } = parsed.input;
+  const { code, kind, value, validFrom, validUntil, maxUses, oncePerCustomer, openToGuests, active, excludes } = parsed.input;
   const db = await getDb();
   const inserted = await db.query<{ code: string }>(
-    `INSERT INTO discount_codes (code, kind, value, valid_from, valid_until, max_uses, once_per_customer, active, excludes)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (code) DO NOTHING RETURNING code`,
-    [code, kind, value, validFrom, validUntil, maxUses, oncePerCustomer, active, excludes],
+    `INSERT INTO discount_codes (code, kind, value, valid_from, valid_until, max_uses, once_per_customer, active, excludes,
+       open_to_guests)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (code) DO NOTHING RETURNING code`,
+    [code, kind, value, validFrom, validUntil, maxUses, oncePerCustomer, active, excludes, openToGuests],
   );
   if (inserted.length === 0) return { ok: false, status: 409, error: `Ya existe el código ${code}.` };
   const created = await readCode(code);
@@ -181,13 +190,13 @@ export const updateCode = async (rawCode: string, body: unknown): Promise<CodeWr
   if (!current) return { ok: false, status: 404, error: 'No existe ese código.' };
   const parsed = parseCodeInput(body, current);
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
-  const { code, kind, value, validFrom, validUntil, maxUses, oncePerCustomer, active, excludes } = parsed.input;
+  const { code, kind, value, validFrom, validUntil, maxUses, oncePerCustomer, openToGuests, active, excludes } = parsed.input;
   const db = await getDb();
   await db.query(
     `UPDATE discount_codes SET kind = $2, value = $3, valid_from = $4, valid_until = $5, max_uses = $6,
-       once_per_customer = $7, active = $8, excludes = $9
+       once_per_customer = $7, active = $8, excludes = $9, open_to_guests = $10
      WHERE code = $1`,
-    [code, kind, value, validFrom, validUntil, maxUses, oncePerCustomer, active, excludes],
+    [code, kind, value, validFrom, validUntil, maxUses, oncePerCustomer, active, excludes, openToGuests],
   );
   const updated = await readCode(code);
   return updated ? { ok: true, code: updated } : { ok: false, status: 404, error: 'No existe ese código.' };

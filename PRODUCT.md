@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Clientes de EnSushi en Arrecifes (Buenos Aires) y alrededores que piden desde el celular, de viernes a domingo a la noche (el local abre de 17:00 a 23:30). Quieren ver el menú, elegir rápido y mandar el pedido sin errores. La web solo toma pedidos para hoy; los encargos para otro día se arreglan por WhatsApp.
+Clientes de EnSushi en Arrecifes (Buenos Aires) y alrededores que piden desde el celular, de jueves a domingo a la noche (el local abre de 17:00 a 23:30). Quieren ver el menú, elegir rápido y mandar el pedido sin errores. La web solo toma pedidos para hoy; los encargos para otro día se arreglan por WhatsApp.
 
 Del otro lado, el personal del local recibe el pedido en la app de escritorio (una PC con Windows y la ticketera Epson TM-T20), le pone una hora aproximada o lo rechaza, imprime la comanda y le escribe al cliente por WhatsApp con un clic (incluido pasar alias/CVU si paga por transferencia). Desde la misma app marca agotados del día, pausa pedidos, maneja códigos de descuento, carga pedidos que llegan por WhatsApp y ve las ventas.
 

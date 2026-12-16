@@ -17,7 +17,7 @@ Para probar en local:
 
 ## 2. Pausar pedidos
 - [ ] En **Menú**, "Pausar pedidos" pide confirmación. Después aparece la barra roja arriba de la lista con "Reanudar".
-- [ ] En la web: la banda, el carrito y el checkout dicen "Por hoy no tomamos más pedidos. Abrimos el viernes…" y no se puede mandar.
+- [ ] En la web: la banda, el carrito y el checkout dicen "Por hoy no tomamos más pedidos. Abrimos el jueves…" y no se puede mandar.
 - [ ] "Reanudar" lo vuelve a la normalidad.
 
 ## 3. Pedido de punta a punta

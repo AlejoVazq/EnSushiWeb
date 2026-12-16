@@ -181,4 +181,9 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE orders ADD COLUMN print_requested_at timestamptz;
   `,
+
+  // 14 — codes anybody can use, also guests; the rest are for customers with an account
+  `
+  ALTER TABLE discount_codes ADD COLUMN open_to_guests boolean NOT NULL DEFAULT false;
+  `,
 ];

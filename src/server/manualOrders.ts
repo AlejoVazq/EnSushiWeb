@@ -163,7 +163,7 @@ const priceOrder = async (body: Record<string, unknown>, form: CheckoutForm, dat
 
   let extraCodes: DiscountCode[] = [];
   if (form.discountCode) {
-    const check = await checkServerCode(form.discountCode, null, options.exceptOrderId);
+    const check = await checkServerCode(form.discountCode, { customerId: null }, options.exceptOrderId);
     if (check && !check.ok) return { ok: false, status: 409, error: check.error };
     if (check?.ok) extraCodes = [check.definition];
     const lookup = lookUpCode(form.discountCode, date, extraCodes);

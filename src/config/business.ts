@@ -32,8 +32,8 @@ export const BUSINESS = {
   /** 24h "HH:MM" times, in the shop's time zone (not the visitor's) */
   schedule: {
     timeZone: 'America/Argentina/Buenos_Aires',
-    /** Regular opening days, 0 = Sunday … 6 = Saturday (Friday to Sunday) */
-    openDays: [5, 6, 0],
+    /** Regular opening days, 0 = Sunday … 6 = Saturday (Thursday to Sunday) */
+    openDays: [4, 5, 6, 0],
     /** Holidays outside `openDays` the shop works, "YYYY-MM-DD" */
     extraOpenDates: [] as readonly string[],
     /** `openDays` the shop doesn't work (e.g. Christmas), "YYYY-MM-DD" */

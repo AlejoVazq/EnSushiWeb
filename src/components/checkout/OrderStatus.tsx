@@ -107,7 +107,7 @@ export function OrderStatus() {
               ¿Querés códigos de descuento?
             </h2>
             <p className="mt-1 text-sm text-pretty text-washi-muted">
-              Registrate con tu correo: los códigos son para clientes registrados y en el próximo pedido tus datos ya
+              Registrate con tu correo: hay códigos solo para clientes registrados, y en el próximo pedido tus datos ya
               están cargados.
             </p>
           </div>

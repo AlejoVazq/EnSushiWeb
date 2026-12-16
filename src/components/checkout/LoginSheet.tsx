@@ -18,14 +18,14 @@ const noSubscribe = () => () => {};
 
 type Step = { name: 'email' } | { name: 'code'; email: string; sentAt: number; alreadySent: boolean };
 
-/** Where it opened from: the checkout's "Ingresá", a discount code, or the invitation after ordering as a guest */
+/** Where it opened from: the checkout's "Ingresá", a discount code that needs an account, or the invitation after ordering as a guest */
 export type LoginReason = 'cuenta' | 'codigo' | 'pedido';
 
 const INTRO: Record<LoginReason, { title: string; text: string }> = {
   cuenta: { title: 'Ingresá con tu correo', text: 'Te mandamos un código a tu correo para confirmar que sos vos.' },
   codigo: {
-    title: 'Los códigos son para clientes registrados',
-    text: 'Registrate con tu correo y usá tu código en este pedido. Te mandamos un código para confirmar que sos vos.',
+    title: 'Ese código es para clientes registrados',
+    text: 'Registrate con tu correo y usalo en este pedido. Te mandamos un código para confirmar que sos vos.',
   },
   pedido: {
     title: '¿Querés códigos de descuento?',

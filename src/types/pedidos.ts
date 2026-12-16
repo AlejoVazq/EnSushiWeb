@@ -252,8 +252,10 @@ export interface StaffDiscountCode {
   validUntil: string | null;
   /** How many orders can use it in total; null = no limit */
   maxUses: number | null;
-  /** Each customer can use it once */
+  /** Each customer can use it once: by account, and also by phone if it's open to guests */
   oncePerCustomer: boolean;
+  /** Anybody can use it, without registering; otherwise it's for customers with an account */
+  openToGuests: boolean;
   /** Parts of the menu it doesn't discount; [] = the whole order */
   excludes: DiscountSection[];
   /** Paused codes are kept (with their uses) but don't work */

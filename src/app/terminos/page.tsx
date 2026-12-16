@@ -51,7 +51,7 @@ export default function TerminosPage() {
         </li>
         <li>
           Los descuentos (días especiales y códigos) no se suman: se aplica el que más te conviene. Los códigos los da
-          el local, son para clientes registrados, pueden tener fecha de vencimiento y límite de usos, y no descuentan el envío.
+          el local, algunos son solo para clientes registrados, pueden tener fecha de vencimiento y límite de usos, y no descuentan el envío.
         </li>
       </ul>
 

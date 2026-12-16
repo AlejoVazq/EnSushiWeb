@@ -158,7 +158,7 @@ export const insertOrder = async (
 /**
  * POST /api/pedidos. The cart arrives as menu references (the same format the phone saves); every price,
  * discount and the total are rebuilt here from the menu, never taken from the request.
- * `who`: the logged-in customer, or nulls for a guest (no account: no discount codes, and a trap for robots).
+ * `who`: the logged-in customer, or nulls for a guest (no account: only the discount codes open to guests, and a trap for robots).
  */
 export const createOrderFromRequest = async (
   who: { customerId: string | null; email: string | null },
@@ -212,12 +212,12 @@ export const createOrderFromRequest = async (
   // A code from the shop's app: paused or used up since the customer applied it, the order stops here so the
   // total they saw never changes behind their back
   let extraCodes: DiscountCode[] = [];
-  if (form.discountCode && guest) {
-    return { ok: false, status: 401, error: 'Los códigos de descuento son para clientes registrados. Quitalo para seguir.' };
-  }
   if (form.discountCode) {
-    const check = await checkServerCode(form.discountCode, customerId);
+    const check = await checkServerCode(form.discountCode, { customerId, phone });
     if (check && !check.ok) return { ok: false, status: 409, error: `${check.error} Quitalo para seguir.` };
+    if (guest && !check?.openToGuests) {
+      return { ok: false, status: 401, error: 'Ese código es para clientes registrados. Ingresá con tu correo o quitalo para seguir.' };
+    }
     if (check?.ok) extraCodes = [check.definition];
   }
 

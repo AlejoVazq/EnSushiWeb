@@ -43,6 +43,7 @@ interface Draft {
   validUntil: string;
   maxUses: string;
   oncePerCustomer: boolean;
+  openToGuests: boolean;
   active: boolean;
   excludes: DiscountSection[];
 }
@@ -55,6 +56,7 @@ const EMPTY_DRAFT: Draft = {
   validUntil: '',
   maxUses: '',
   oncePerCustomer: false,
+  openToGuests: false,
   active: true,
   excludes: [],
 };
@@ -67,6 +69,7 @@ const toDraft = (code: StaffDiscountCode): Draft => ({
   validUntil: code.validUntil ?? '',
   maxUses: code.maxUses === null ? '' : String(code.maxUses),
   oncePerCustomer: code.oncePerCustomer,
+  openToGuests: code.openToGuests,
   active: code.active,
   excludes: code.excludes,
 });
@@ -79,6 +82,7 @@ const toInput = (draft: Draft): StaffDiscountCodeInput => ({
   validUntil: draft.validUntil || null,
   maxUses: draft.maxUses.trim() ? Number(draft.maxUses) : null,
   oncePerCustomer: draft.oncePerCustomer,
+  openToGuests: draft.openToGuests,
   active: draft.active,
   excludes: draft.excludes,
 });
@@ -200,10 +204,20 @@ function CodeForm({ editing, onSaved, onCancel }: CodeFormProps) {
 
       <div className="field">
         <label className="check">
+          <input type="checkbox" checked={draft.openToGuests} onChange={(e) => set('openToGuests', e.target.checked)} />
+          Se puede usar sin registrarse
+        </label>
+        <span className="hint">Sin tildar, para usarlo hay que ingresar con el correo.</span>
+      </div>
+
+      <div className="field">
+        <label className="check">
           <input type="checkbox" checked={draft.oncePerCustomer} onChange={(e) => set('oncePerCustomer', e.target.checked)} />
           Una sola vez por cliente
         </label>
-        <span className="hint">Los pedidos rechazados no cuentan como uso.</span>
+        <span className="hint">
+          {draft.openToGuests ? 'Se controla por el celular del pedido. ' : ''}Los pedidos rechazados no cuentan como uso.
+        </span>
       </div>
 
       {error && <p className="error">{error}</p>}
@@ -306,6 +320,7 @@ export function DiscountCodes() {
               <tr key={code.code} className={code.active ? undefined : 'off'}>
                 <td>
                   <span className="name">{code.code}</span>
+                  {code.openToGuests && <span className="detail-line">Sin registrarse</span>}
                   {code.oncePerCustomer && <span className="detail-line">Una vez por cliente</span>}
                   {describeExcludes(code.excludes) && <span className="detail-line">{describeExcludes(code.excludes)}</span>}
                 </td>

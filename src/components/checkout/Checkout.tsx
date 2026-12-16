@@ -187,10 +187,10 @@ interface DiscountCodeFieldProps {
   discount: OrderDiscount | null;
   /** The cart's lines: a code that leaves out some sections may not touch any of them */
   items: readonly CartItem[];
-  /** Orders by app, for a guest: codes are for registered customers, so the link opens the login instead */
-  requireLogin?: () => void;
-  /** Starts with the field open (right after logging in to use a code) */
-  initiallyOpen?: boolean;
+  /** Orders by app: a guest typed a code that's only for registered customers */
+  onNeedsLogin?: (code: string) => void;
+  /** Starts open with this code and why it failed (checked right after logging in to use it) */
+  retry?: { code: string; error: string } | null;
 }
 
 /** Folded by default: "¿Tenés un código de descuento?" opens the field; once applied it shows with "Quitar" */
@@ -201,19 +201,15 @@ function DiscountCodeField({
   extraCodes,
   discount,
   items,
-  requireLogin,
-  initiallyOpen = false,
+  onNeedsLogin,
+  retry = null,
 }: DiscountCodeFieldProps) {
-  const [open, setOpen] = useState(initiallyOpen);
-  const [value, setValue] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(retry !== null);
+  const [value, setValue] = useState(retry?.code ?? '');
+  const [error, setError] = useState<string | null>(retry?.error ?? null);
   const [checking, setChecking] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const errorId = 'discount-code-error';
-
-  useEffect(() => {
-    if (initiallyOpen) inputRef.current?.focus();
-  }, [initiallyOpen]);
 
   const fail = (message: string) => {
     setError(message);
@@ -241,7 +237,11 @@ function DiscountCodeField({
     const result = await checkDiscountCode(value);
     setChecking(false);
     if (result.ok) succeed(result.data.code, result.data.definition);
-    else fail(result.error);
+    else if (result.status === 401 && onNeedsLogin) {
+      // Stays written below the login sheet, in case they close it without registering
+      setError(result.error);
+      onNeedsLogin(value);
+    } else fail(result.error);
   };
 
   if (applied) {
@@ -282,10 +282,6 @@ function DiscountCodeField({
       <button
         type="button"
         onClick={() => {
-          if (requireLogin) {
-            requireLogin();
-            return;
-          }
           setOpen(true);
           requestAnimationFrame(() => inputRef.current?.focus());
         }}
@@ -452,8 +448,9 @@ export function Checkout() {
     setLastLoginReason(reason);
     setLogin(reason);
   };
-  // Logged in to use a code: the code field comes up open
-  const [codeFieldOpen, setCodeFieldOpen] = useState(false);
+  // A guest's code that needs an account: applied as soon as they log in, or shown again with why it doesn't work
+  const codeForLogin = useRef('');
+  const [codeRetry, setCodeRetry] = useState<{ code: string; error: string } | null>(null);
   // The robot check: a person takes a moment to get to the button (read in the submit handler, never at render)
   const openedAtRef = useRef(0);
   useEffect(() => {
@@ -482,31 +479,40 @@ export function Checkout() {
     };
   }, [onAccountChange]);
 
+  const update = <K extends keyof CheckoutForm>(key: K, value: CheckoutForm[K]) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setErrors((prev) => ({ ...prev, [key]: undefined }));
+  };
+
+  const applyCode = (code: string, definition?: DiscountCode) => {
+    if (definition) setServerCodes([definition]);
+    update('discountCode', code);
+  };
+
   const onLoggedIn = async () => {
     const reason = login;
     setLogin(null);
     // Asked again for the details: a customer on a new phone gets their last order's ones too
-    const account = await getAccount();
+    const [account, code] = await Promise.all([
+      getAccount(),
+      reason === 'codigo' ? checkDiscountCode(codeForLogin.current) : null,
+    ]);
+    if (code?.ok) applyCode(code.data.code, code.data.definition);
+    setCodeRetry(code && !code.ok ? { code: codeForLogin.current, error: code.error } : null);
     onAccountChange(account.ok ? account.data : null);
-    if (reason === 'codigo') setCodeFieldOpen(true);
   };
 
   const leave = async () => {
     await logOut();
     setAccountEmail(null);
-    setCodeFieldOpen(false);
-    // Codes are for registered customers: a guest's order can't carry one
+    setCodeRetry(null);
+    // It may be only for registered customers; one open to everybody can be typed again
     setServerCodes([]);
     setForm((prev) => ({ ...prev, discountCode: '' }));
   };
   const [phoneError, setPhoneError] = useState<string | undefined>();
   const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-
-  const update = <K extends keyof CheckoutForm>(key: K, value: CheckoutForm[K]) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
-    setErrors((prev) => ({ ...prev, [key]: undefined }));
-  };
 
   /** WhatsApp: only reached while the form is incomplete (a complete one shows the wa.me link). By app: sends it. */
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -707,15 +713,15 @@ export function Checkout() {
 
           <div className="space-y-3">
             <DiscountCodeField
-              // Folds again on logging out (a guest's link opens the login instead)
-              key={`${accountEmail === null ? 'guest' : 'account'}-${codeFieldOpen ? 'open' : 'folded'}`}
-              initiallyOpen={codeFieldOpen}
-              requireLogin={ORDERS_BY_APP && accountEmail === null ? () => askLogin('codigo') : undefined}
-              applied={form.discountCode}
-              onApply={(code, definition) => {
-                if (definition) setServerCodes([definition]);
-                update('discountCode', code);
+              // Starts over on logging in or out (not while the account is still loading: they may be typing)
+              key={accountEmail ? `account-${codeRetry?.code ?? ''}` : 'guest'}
+              retry={codeRetry}
+              onNeedsLogin={(code) => {
+                codeForLogin.current = code;
+                askLogin('codigo');
               }}
+              applied={form.discountCode}
+              onApply={applyCode}
               onRemove={() => update('discountCode', '')}
               extraCodes={serverCodes}
               discount={discount}
