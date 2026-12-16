@@ -37,7 +37,7 @@ export const BUSINESS = {
     /** Holidays outside `openDays` the shop works, "YYYY-MM-DD" */
     extraOpenDates: [] as readonly string[],
     /** `openDays` the shop doesn't work (e.g. Christmas), "YYYY-MM-DD" */
-    closedDates: [] as readonly string[],
+    closedDates: ['2026-12-24', '2026-12-31'] as readonly string[],
     /** Express kitchen, same day (`close` after `open`) */
     operatingHours: { open: '17:00', close: '23:30' },
     /** Last time to order the rolls and nigiris of Arma tu combo (`preorder`) */
