@@ -15,7 +15,7 @@ const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /**
  * One line per cart line, subtotal last:
- * - "- 2x Combo Kanituna · 25 piezas ($ 72.000)"
+ * - "- 2x Combo Kanituna · 24 piezas ($ 72.000)"
  * - "- 1x Arma tu combo · Caja grande (New York 10, Midori 10, Nigiri de salmón 6) ($ 28.500)"
  * - "- 6x Gyosas · Sabor 1 ($ 8.000)": acompañamientos count real units, not steps
  */

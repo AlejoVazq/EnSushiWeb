@@ -114,7 +114,7 @@ export const salesByDay = (orders: readonly StaffOrder[]): { day: string; summar
 };
 
 export interface ProductSales {
-  /** As on the order: "Combo Kanituna · 25 piezas", "Arma tu combo · Caja chica" */
+  /** As on the order: "Combo Kanituna · 24 piezas", "Arma tu combo · Caja chica" */
   name: string;
   quantity: number;
   /** Line subtotals, before the order's discount */

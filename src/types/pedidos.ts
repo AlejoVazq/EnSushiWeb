@@ -21,7 +21,7 @@ export const DISCOUNT_SECTIONS: readonly { id: DiscountSection; label: string }[
   { id: 'salsas', label: 'Salsas & complementos' },
 ];
 
-/** One ordered line as text and prices at the moment of ordering ("2× Combo Kanituna · 25 piezas") */
+/** One ordered line as text and prices at the moment of ordering ("2× Combo Kanituna · 24 piezas") */
 export interface OrderLineSnapshot {
   quantity: number;
   name: string;

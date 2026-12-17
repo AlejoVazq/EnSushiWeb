@@ -192,15 +192,15 @@ export const BUILD_ITEMS: readonly BuildItem[] = [
 // ─── Products ───────────────────────────────────────────────────────────────
 
 /** Combo sizes share the piece counts and what comes with them; only prices change per combo */
-const comboSizes = (p15: number, p25: number, p40: number): ProductVariant[] => [
+const comboSizes = (p15: number, p24: number, p40: number): ProductVariant[] => [
   { pieces: 15, price: p15, includes: { salsas: 1, palitos: 1 } },
-  { pieces: 25, price: p25, includes: { salsas: 2, palitos: 2 } },
-  // A small box of 15 and a large one of 25
+  { pieces: 24, price: p24, includes: { salsas: 2, palitos: 2 } },
+  // A small box of 15 and a large one
   { pieces: 40, price: p40, includes: { salsas: 3, palitos: 3 } },
 ];
 
 /**
- * Express combo in 15/25/40 pieces. Its photo is named after its id, or after `photoOf`'s while it borrows another
+ * Express combo in 15/24/40 pieces. Its photo is named after its id, or after `photoOf`'s while it borrows another
  * combo's. Photos are square, cropped with the food in the middle.
  */
 const combo = (
@@ -256,7 +256,7 @@ export const PRODUCTS: readonly Product[] = [
     categoryId: 'sushiburgers',
     name: 'SushiBurger Salmón',
     description: 'Salmón (cocido o crudo), palta y queso philly entre dos panes de arroz empanizados y fritos. Incluye nachos y guacamole.',
-    price: 15000,
+    price: 16000,
     imageUrl: '/images/menu/sb-salmon-centrada.jpg',
     option: {
       name: 'Salmón',
@@ -271,7 +271,7 @@ export const PRODUCTS: readonly Product[] = [
     categoryId: 'sushiburgers',
     name: 'SushiBurger Langostinos',
     description: 'Langostinos empanados en panko, palta y queso philly entre dos panes de arroz empanizados y fritos. Incluye nachos y guacamole.',
-    price: 14000,
+    price: 15000,
     imageUrl: '/images/menu/sb-langos-centrada.jpg',
   }),
 

@@ -45,7 +45,7 @@ export const addButtonClassName =
 
 interface LineActionProps {
   lineId: string;
-  /** Accessible name, e.g. "Combo Kanituna · 25 piezas" */
+  /** Accessible name, e.g. "Combo Kanituna · 24 piezas" */
   label: string;
   onAdd: () => void;
 }

@@ -45,7 +45,7 @@ export const CART_PANEL_TITLE_ID = 'cart-panel-title';
 interface Removal {
   items: readonly CartItem[];
   index: number;
-  /** "Sacaste 2× Combo Kanituna · 25 piezas", "Vaciaste el pedido" */
+  /** "Sacaste 2× Combo Kanituna · 24 piezas", "Vaciaste el pedido" */
   message: string;
 }
 
