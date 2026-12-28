@@ -1,18 +1,19 @@
-import type { StaffOrder } from '../../../src/types/pedidos';
+import type { DriverFloat, StaffOrder } from '../../../src/types/pedidos';
 
 import { paymentSplit } from './textos';
 
 /**
- * The day's cash drawer, from its opening amount and the day's confirmed orders:
+ * The day's cash drawer, from its opening amount, the drivers' floats and the day's confirmed orders:
  * - pickups paid in cash go straight into the drawer;
- * - each delivery driver takes some change out (`driverFloat`) and, back from the trip, hands in that change plus
- *   whatever the customer paid in cash, delivery fee included (`driverReturned`).
+ * - each driver takes a float for the night (change they keep until their last trip, back at closing) and, back from
+ *   each trip, hands in what the customer paid in cash, delivery fee included (`driverReturned`);
+ * - orders from before the nightly float kept the change of that trip (`driverFloat`), handed back with the cash.
  */
 
 /** Cash the customer pays for the order; null for a mixed payment whose split isn't loaded yet */
 export const cashCollected = (order: StaffOrder): number | null => paymentSplit(order)?.cash ?? null;
 
-/** What the driver has to hand in: the change they took plus the cash they collect; null while a mixed split is missing */
+/** What the driver has to hand in for a trip: the cash they collect (plus an old order's change); null while a mixed split is missing */
 export const driverOwes = (order: StaffOrder): number | null => {
   const cash = cashCollected(order);
   return cash === null ? null : (order.driverFloat ?? 0) + cash;
@@ -28,8 +29,10 @@ export interface CashSummary {
   opening: number;
   /** Cash from pickups */
   pickupCash: number;
-  /** Change the drivers took out */
+  /** Change the drivers took out (their floats for the night, and old orders' change) */
   floatsOut: number;
+  /** Floats given back at closing */
+  floatsBack: number;
   /** What the drivers handed in */
   handedIn: number;
   /** What should be in the drawer right now */
@@ -43,13 +46,20 @@ export interface CashSummary {
   unsplit: number;
   /** Sum of every handed-in difference (negative = missing) */
   difference: number;
+  /** Confirmed orders whose payment nobody checked yet */
+  unverified: number;
 }
 
-export const summarizeCash = (opening: number | null, orders: readonly StaffOrder[]): CashSummary => {
+export const summarizeCash = (
+  opening: number | null,
+  orders: readonly StaffOrder[],
+  floats: readonly DriverFloat[],
+): CashSummary => {
   const summary: CashSummary = {
     opening: opening ?? 0,
     pickupCash: 0,
-    floatsOut: 0,
+    floatsOut: floats.reduce((sum, line) => sum + line.amount, 0),
+    floatsBack: floats.reduce((sum, line) => sum + (line.returned ? line.amount : 0), 0),
     handedIn: 0,
     expected: 0,
     pendingDeliveries: 0,
@@ -57,9 +67,11 @@ export const summarizeCash = (opening: number | null, orders: readonly StaffOrde
     unassigned: 0,
     unsplit: 0,
     difference: 0,
+    unverified: 0,
   };
   for (const order of orders) {
     if (order.status !== 'confirmado') continue;
+    if (!order.paymentVerifiedAt) summary.unverified += 1;
     const cash = cashCollected(order);
     if (cash === null) summary.unsplit += 1;
     if (order.deliveryMethod === 'pickup') {
@@ -78,13 +90,16 @@ export const summarizeCash = (opening: number | null, orders: readonly StaffOrde
       summary.difference += driverDifference(order) ?? 0;
     }
   }
-  summary.expected = summary.opening + summary.pickupCash - summary.floatsOut + summary.handedIn;
+  summary.expected = summary.opening + summary.pickupCash - summary.floatsOut + summary.floatsBack + summary.handedIn;
   return summary;
 };
 
 export interface DriverSummary {
   driver: string;
   orders: number;
+  /** Their float for the night (null if none was loaded) */
+  float: DriverFloat | null;
+  /** Old orders' change (before the nightly float) */
   floats: number;
   owes: number;
   handedIn: number;
@@ -94,20 +109,24 @@ export interface DriverSummary {
   difference: number;
 }
 
-/** One line per driver, in the order they first went out */
-export const summarizeDrivers = (orders: readonly StaffOrder[]): DriverSummary[] => {
+/** One line per driver, in the order they first went out (a float loaded for someone without trips too) */
+export const summarizeDrivers = (orders: readonly StaffOrder[], floats: readonly DriverFloat[]): DriverSummary[] => {
   const byDriver = new Map<string, DriverSummary>();
-  for (const order of orders) {
-    if (order.status !== 'confirmado' || order.deliveryMethod !== 'delivery' || !order.driver) continue;
-    const line = byDriver.get(order.driver) ?? {
-      driver: order.driver,
+  const lineOf = (driver: string): DriverSummary =>
+    byDriver.get(driver) ?? {
+      driver,
       orders: 0,
+      float: floats.find((line) => line.driver === driver) ?? null,
       floats: 0,
       owes: 0,
       handedIn: 0,
       pending: 0,
       difference: 0,
     };
+  for (const float of floats) byDriver.set(float.driver, lineOf(float.driver));
+  for (const order of orders) {
+    if (order.status !== 'confirmado' || order.deliveryMethod !== 'delivery' || !order.driver) continue;
+    const line = lineOf(order.driver);
     line.orders += 1;
     line.floats += order.driverFloat ?? 0;
     line.owes += driverOwes(order) ?? 0;

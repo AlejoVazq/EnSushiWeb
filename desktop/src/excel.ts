@@ -105,6 +105,8 @@ export const salesWorkbook = async (orders: readonly StaffOrder[], from: string,
       { header: 'Delivery', width: 16 },
       { header: 'Cambio que se llevó', width: 14, money: true },
       { header: 'Entregó', width: 12, money: true },
+      { header: 'Pago verificado por', width: 18 },
+      { header: 'Verificado a las', width: 10 },
     ],
     orders.map((order) => {
       const split = paymentSplit(order);
@@ -130,6 +132,8 @@ export const salesWorkbook = async (orders: readonly StaffOrder[], from: string,
         order.driver ?? '',
         order.driverFloat,
         order.driverReturned,
+        order.paymentVerifiedAt ? (order.paymentVerifiedBy ?? '') : 'Sin verificar',
+        order.paymentVerifiedAt ? formatTime(order.paymentVerifiedAt) : '',
       ];
     }),
   );

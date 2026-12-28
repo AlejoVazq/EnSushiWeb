@@ -7,12 +7,13 @@ import { normalizeCode } from '@/lib/discounts';
 import { BUSINESS } from '@/config/business';
 import { formatList } from '@/lib/format';
 import { normalizePhone } from '@/lib/phone';
-import { checkSchedule, getScheduleStatus } from '@/lib/schedule';
+import { checkSchedule, getScheduleStatus, getShopDate } from '@/lib/schedule';
 import type { CartItem, DiscountCode, OrderDetails } from '@/types';
 import type { CustomerOrder, ManualOrderLine, OrderLineSnapshot, OrderStatus, StaffOrder } from '@/types/pedidos';
 
 import { attachOrder } from './clients';
 import type { StaffUser } from './auth';
+import { ensureDriverFloat } from './cash';
 import { getDb } from './db';
 import { checkServerCode } from './discounts';
 import { requestDate } from './http';
@@ -528,12 +529,43 @@ export const applyStaffAction = async (orderId: string, body: unknown, staff: St
       if (!driver && (driverFloat !== null || driverReturned !== null)) {
         return { ok: false, status: 400, error: 'Falta quién lo lleva.' };
       }
+      // The cash a driver hands in is how a delivery's cash payment gets verified (and undone with it). A mixed
+      // payment keeps any verification: its transfer part was checked apart
+      const hasCash = order.payment_method === 'cash' || (order.payment_method === 'mixed' && order.cash_amount !== null);
+      const verify = hasCash && driverReturned !== null && order.driver_returned === null && order.payment_verified_at === null;
+      const unverify = order.payment_method === 'cash' && driverReturned === null && order.driver_returned !== null;
       rows = await db.query<OrderRow>(
-        'UPDATE orders SET driver = $2, driver_float = $3, driver_returned = $4 WHERE id = $1 RETURNING *',
-        [orderId, driver || null, driverFloat, driverReturned],
+        `UPDATE orders SET driver = $2, driver_float = $3, driver_returned = $4,
+           payment_verified_at = CASE WHEN $5 THEN now() WHEN $6 THEN NULL ELSE payment_verified_at END,
+           payment_verified_by = CASE WHEN $5 THEN $7 WHEN $6 THEN NULL ELSE payment_verified_by END
+         WHERE id = $1 RETURNING *`,
+        [orderId, driver || null, driverFloat, driverReturned, verify, unverify, staff.username],
+      );
+      // Their float for the night comes out of the drawer the first time they take something that day
+      if (driver) await ensureDriverFloat(getShopDate(new Date(order.created_at)), driver);
+      break;
+    }
+    case 'pago-verificado': {
+      const [order] = await db.query<OrderRow>('SELECT * FROM orders WHERE id = $1', [orderId]);
+      if (!order) return { ok: false, status: 404, error: 'No existe ese pedido.' };
+      if (order.status !== 'confirmado') return { ok: false, status: 400, error: 'Primero confirmá el pedido.' };
+      if (order.payment_method === 'mixed' && order.cash_amount === null) {
+        return { ok: false, status: 400, error: 'Primero cargá cuánto fue en efectivo.' };
+      }
+      rows = await db.query<OrderRow>(
+        `UPDATE orders SET payment_verified_at = coalesce(payment_verified_at, now()),
+           payment_verified_by = coalesce(payment_verified_by, $2)
+         WHERE id = $1 RETURNING *`,
+        [orderId, staff.username],
       );
       break;
     }
+    case 'pago-sin-verificar':
+      rows = await db.query<OrderRow>(
+        'UPDATE orders SET payment_verified_at = NULL, payment_verified_by = NULL WHERE id = $1 RETURNING *',
+        [orderId],
+      );
+      break;
     case 'salio': {
       // Left the kitchen (a delivery) or ready to pick up: every PC (and the customer's page) sees it
       const [order] = await db.query<OrderRow>('SELECT status FROM orders WHERE id = $1', [orderId]);

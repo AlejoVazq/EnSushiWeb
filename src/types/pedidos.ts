@@ -91,7 +91,7 @@ export interface StaffOrder {
   printRequestedAt: string | null;
   /** Deliveries: who took it (null until someone is set) */
   driver: string | null;
-  /** Deliveries: change the driver took from the drawer, integer ARS; null = not loaded */
+  /** Deliveries, before the float for the night (old orders only): change the driver took for this one; null = none */
   driverFloat: number | null;
   /** Deliveries: what the driver handed in when back (change + what they collected); null = not back yet */
   driverReturned: number | null;
@@ -163,6 +163,9 @@ export type StaffOrderAction =
   /** Out of the kitchen: "Salió" (deliveries) / "Listo" (pickups); undone with 'volver-a-cocina' */
   | { action: 'salio' }
   | { action: 'volver-a-cocina' }
+  /** Someone checked the payment came in (cash deliveries also get it when the driver hands in the money) */
+  | { action: 'pago-verificado' }
+  | { action: 'pago-sin-verificar' }
   /** Deliveries: driver '' clears the three */
   | { action: 'delivery'; driver: string; driverFloat: number | null; driverReturned: number | null };
 
@@ -176,6 +179,22 @@ export interface StaffCashDay {
   orders: StaffOrder[];
   /** Drivers used lately, most recent first, to pick from */
   drivers: string[];
+  /** Tonight's float of each driver (out of the drawer, back at closing), in the order they first went out */
+  floats: DriverFloat[];
+}
+
+/** A driver's change for the whole night: they keep it until their last trip and give it back at closing */
+export interface DriverFloat {
+  driver: string;
+  amount: number;
+  returned: boolean;
+}
+
+/** PATCH /api/local/caja: a driver's float tonight */
+export interface DriverFloatInput {
+  driver: string;
+  floatAmount: number;
+  floatReturned: boolean;
 }
 
 /** PATCH /api/local/caja (only today) */

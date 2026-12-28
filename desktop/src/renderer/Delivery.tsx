@@ -11,18 +11,19 @@ const errorOf = (data: unknown): string =>
 const toAmount = (value: string): number | null => (value === '' ? null : Number(value));
 const fromAmount = (value: number | null): string => (value === null ? '' : String(value));
 
-/** Who took a delivery, the change they took and what they handed in: edited here, saved with one button */
+/**
+ * Who took a delivery and what they handed in: edited here, saved with one button. Their change is the float for the
+ * night (Caja); an old order's change for that trip (`driverFloat`) stays as it was.
+ */
 function useDeliveryDraft(order: StaffOrder, onSaved: (order: StaffOrder) => void) {
   const [driver, setDriver] = useState(order.driver ?? '');
-  const [float, setFloat] = useState(fromAmount(order.driverFloat));
   const [returned, setReturned] = useState(fromAmount(order.driverReturned));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const draft: StaffOrder = { ...order, driver: driver.trim() || null, driverFloat: toAmount(float), driverReturned: toAmount(returned) };
-  const dirty =
-    draft.driver !== order.driver || draft.driverFloat !== order.driverFloat || draft.driverReturned !== order.driverReturned;
-  const missingDriver = !draft.driver && (draft.driverFloat !== null || draft.driverReturned !== null);
+  const draft: StaffOrder = { ...order, driver: driver.trim() || null, driverReturned: toAmount(returned) };
+  const dirty = draft.driver !== order.driver || draft.driverReturned !== order.driverReturned;
+  const missingDriver = !draft.driver && draft.driverReturned !== null;
 
   const save = async () => {
     if (!dirty || missingDriver || saving) return;
@@ -31,7 +32,8 @@ function useDeliveryDraft(order: StaffOrder, onSaved: (order: StaffOrder) => voi
     const action: StaffOrderAction = {
       action: 'delivery',
       driver: draft.driver ?? '',
-      driverFloat: draft.driverFloat,
+      // Cleared with the driver; an old order keeps its trip's change
+      driverFloat: draft.driver ? order.driverFloat : null,
       driverReturned: draft.driverReturned,
     };
     const response = await window.ensushi.api('PATCH', `/api/local/pedidos/${order.id}`, action);
@@ -44,7 +46,7 @@ function useDeliveryDraft(order: StaffOrder, onSaved: (order: StaffOrder) => voi
   const difference = owes === null || draft.driverReturned === null ? null : draft.driverReturned - owes;
 
   return {
-    fields: { driver, setDriver, float, setFloat, returned, setReturned },
+    fields: { driver, setDriver, returned, setReturned },
     draft,
     owes,
     difference,
@@ -112,18 +114,6 @@ export function DeliveryRow({ order, onSaved }: DeliveryProps) {
           onKeyDown={onEnter}
         />
       </td>
-      <td>
-        <input
-          aria-label={`Cambio que se llevó, pedido ${order.number}`}
-          inputMode="numeric"
-          className="num"
-          placeholder="$ 0"
-          style={{ width: 110 }}
-          value={fields.float}
-          onChange={(e) => fields.setFloat(onlyDigits(e.target.value))}
-          onKeyDown={onEnter}
-        />
-      </td>
       <td className="amt">{owes === null ? '—' : formatPrice(owes)}</td>
       <td>
         <input
@@ -187,17 +177,6 @@ export function DeliveryBlock({ order, drivers, onSaved }: DeliveryBlockProps) {
           />
         </div>
         <div className="field">
-          <label htmlFor="driver-float">Se llevó de cambio $</label>
-          <input
-            id="driver-float"
-            inputMode="numeric"
-            className="w-sm num"
-            placeholder="0"
-            value={fields.float}
-            onChange={(e) => fields.setFloat(onlyDigits(e.target.value))}
-          />
-        </div>
-        <div className="field">
           <label htmlFor="driver-returned">Entregó $</label>
           <input
             id="driver-returned"
@@ -232,7 +211,10 @@ export function DeliveryBlock({ order, drivers, onSaved }: DeliveryBlockProps) {
       </p>
       {missingDriver && <p className="error">Falta quién lo lleva.</p>}
       {error && <p className="error">{error}</p>}
-      <p className="muted small">Es el cambio que se llevó más lo que cobra en efectivo, con el envío incluido.</p>
+      <p className="muted small">
+        Es lo que cobra en efectivo, con el envío incluido. El cambio sale de su fondo de la noche (en Caja), que devuelve al
+        cerrar.
+      </p>
     </div>
   );
 }
