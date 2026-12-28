@@ -108,6 +108,8 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [toRecover, setToRecover] = useState(0);
   // Admin: supplies running low, for the rail's count
   const [lowStock, setLowStock] = useState(0);
+  // Something that failed after saving a new order (its client)
+  const [createdWarning, setCreatedWarning] = useState<string | null>(null);
   // Drivers used lately, for the order's Delivery block to suggest
   const [usualDrivers, setUsualDrivers] = useState<string[]>([]);
   // Orders already seen, so only really new ones beep (null until the first load: those don't beep)
@@ -325,7 +327,8 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   };
 
   /** A new order was saved: on to giving it a time, like any other */
-  const orderCreated = (created: StaffOrder) => {
+  const orderCreated = (created: StaffOrder, warning?: string) => {
+    setCreatedWarning(warning ?? null);
     setOrders((prev) => [created, ...prev]);
     openOrder(created.id);
     setNewOrderKey((key) => key + 1);
@@ -507,6 +510,15 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
             </span>
             <button className="btn" onClick={() => openOrder(oldestPending.id)}>
               Ver {pending.length === 1 ? 'pedido' : 'pedidos'} <Icon name="arrow" size="sm" />
+            </button>
+          </div>
+        )}
+        {createdWarning && (
+          <div className="band calm" role="alert">
+            <Icon name="note" />
+            <span>{createdWarning}</span>
+            <button className="btn" onClick={() => setCreatedWarning(null)}>
+              Entendido
             </button>
           </div>
         )}

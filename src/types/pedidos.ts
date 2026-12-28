@@ -231,6 +231,15 @@ export interface ClientProduct {
   quantity: number;
 }
 
+export interface ClientAddress {
+  address: string;
+  /** Deliveries to it */
+  count: number;
+  /** ISO date of the last one */
+  lastAt: string;
+  place: StaffPlace | null;
+}
+
 export interface ClientDetail extends ClientSummary {
   /** Up to 5, most ordered first (confirmed orders) */
   topProducts: ClientProduct[];
@@ -240,6 +249,8 @@ export interface ClientDetail extends ClientSummary {
   favorite: DiscountSection | null;
   /** The address they ask deliveries to the most, as typed; null if they never asked for one */
   usualAddress: string | null;
+  /** Up to 4 addresses of their deliveries (not rejected), the most asked first, with where each one is on the map */
+  addresses: ClientAddress[];
   /** ISO date of the last loyalty message sent to them, null if never */
   lastContactAt: string | null;
   /** Up to 20, newest first, any status */

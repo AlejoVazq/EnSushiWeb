@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { addOrderSpend, favoriteOf, type SectionSpend } from '@/lib/favoriteSection';
 import { normalizePhone } from '@/lib/phone';
+import { placeKey } from '@/lib/places';
 import { getShopDate } from '@/lib/schedule';
 import {
   DISCOUNT_SECTIONS,
@@ -18,6 +19,7 @@ import {
 
 import type { StaffUser } from './auth';
 import { getDb } from './db';
+import { placesFor } from './places';
 
 /**
  * The shop's saved customers. The phone finds a client when an order is made or a client is saved; from then on the
@@ -64,23 +66,37 @@ const SUMMARY_QUERY = `
   LEFT JOIN customers cu ON cu.id = c.customer_id
   LEFT JOIN orders o ON o.client_id = c.id
   WHERE ($3::text IS NULL OR c.id = $3)
-    AND ($1 = '' OR c.name ILIKE '%' || $1 || '%' ESCAPE '\\' OR ($2 <> '' AND c.phone LIKE '%' || $2 || '%'))
+    AND ($1 = '' OR c.name ILIKE '%' || $1 || '%' ESCAPE '\\' OR c.phone LIKE ANY ($2::text[]))
   GROUP BY c.id, cu.email
   ORDER BY lower(c.name)
   LIMIT 500`;
 
 const summaryOf = async (id: string): Promise<ClientSummary | null> => {
   const db = await getDb();
-  const [row] = await db.query<ClientRow>(SUMMARY_QUERY, ['', '', id]);
+  const [row] = await db.query<ClientRow>(SUMMARY_QUERY, ['', [], id]);
   return row ? toSummary(row) : null;
 };
 
-/** GET /api/local/clientes?q=: by name, or by digits of the phone ("567" finds 2478 567168) */
+/**
+ * How the digits typed may sit inside a saved phone (5492478567168): as they are, without the leading 0 of the area
+ * code, and without the 15 written after it ("2478 15 5671" → "24785671"), even before the number is complete.
+ */
+export const phoneFragments = (digits: string): string[] => {
+  if (digits.length < 3) return [];
+  const base = digits.replace(/^0/, '');
+  const fragments = new Set([digits, base]);
+  for (let area = 2; area <= 4; area++) {
+    if (base.slice(area, area + 2) === '15' && base.length > area + 2) fragments.add(base.slice(0, area) + base.slice(area + 2));
+  }
+  return [...fragments].filter((fragment) => fragment.length >= 3).map((fragment) => `%${fragment}%`);
+};
+
+/** GET /api/local/clientes?q=: by name, or by digits of the phone ("567" finds 2478 567168, also typed with 0 or 15) */
 export const listClients = async (query: string): Promise<ClientSummary[]> => {
   const q = query.trim().slice(0, NAME_MAX);
   const digits = q.replace(/\D/g, '');
   const db = await getDb();
-  const rows = await db.query<ClientRow>(SUMMARY_QUERY, [q.replace(/[\\%_]/g, '\\$&'), digits.length >= 3 ? digits : '', null]);
+  const rows = await db.query<ClientRow>(SUMMARY_QUERY, [q.replace(/[\\%_]/g, '\\$&'), phoneFragments(digits), null]);
   return rows.map(toSummary);
 };
 
@@ -174,6 +190,7 @@ const jsonOf = <T>(value: T | string): T => (typeof value === 'string' ? (JSON.p
 
 const TOP_PRODUCTS = 5;
 const RECENT_ORDERS = 20;
+const ADDRESSES = 4;
 
 /** GET /api/local/clientes/[id]: their numbers, what they order most and their last orders */
 export const getClient = async (id: string): Promise<ClientDetail | null> => {
@@ -198,21 +215,25 @@ export const getClient = async (id: string): Promise<ClientDetail | null> => {
 
   const products = new Map<string, number>();
   const spend: SectionSpend = {};
-  const addresses = new Map<string, { address: string; count: number }>();
+  const addresses = new Map<string, { address: string; count: number; lastAt: string }>();
   for (const order of orders) {
     if (order.status !== 'confirmado') continue;
     const lines = jsonOf(order.lines);
     for (const line of lines) products.set(line.name, (products.get(line.name) ?? 0) + line.quantity);
     addOrderSpend(spend, order.items === null ? null : jsonOf(order.items), lines);
-    const address = order.delivery_method === 'delivery' ? order.address?.trim() : '';
-    if (address) {
-      // "Belgrano 450" and "belgrano  450" are the same one
-      const key = address.toLowerCase().replace(/\s+/g, ' ');
-      const seen = addresses.get(key);
-      addresses.set(key, { address: seen?.address ?? address, count: (seen?.count ?? 0) + 1 });
-    }
   }
-  const usual = [...addresses.values()].sort((a, b) => b.count - a.count)[0];
+  // Where they ask deliveries to: every order that wasn't rejected (a new one too), newest first
+  for (const order of orders) {
+    const address = order.status !== 'rechazado' && order.delivery_method === 'delivery' ? order.address?.trim() : '';
+    if (!address) continue;
+    // "Belgrano 450" and "belgrano  450" are the same one; the newest spelling wins
+    const key = placeKey(address);
+    const seen = addresses.get(key);
+    addresses.set(key, { address: seen?.address ?? address, count: (seen?.count ?? 0) + 1, lastAt: seen?.lastAt ?? iso(order.created_at) });
+  }
+  const ranked = [...addresses.values()].sort((a, b) => b.count - a.count || b.lastAt.localeCompare(a.lastAt)).slice(0, ADDRESSES);
+  const places = await placesFor(ranked.map((entry) => entry.address));
+  const usual = ranked[0];
   const [contact] = await db.query<{ created_at: Date | string }>(
     'SELECT created_at FROM client_contacts WHERE client_id = $1 ORDER BY created_at DESC LIMIT 1',
     [id],
@@ -228,6 +249,7 @@ export const getClient = async (id: string): Promise<ClientDetail | null> => {
     sectionSpend: spend,
     favorite: favoriteOf(spend),
     usualAddress: usual?.address ?? null,
+    addresses: ranked.map((entry) => ({ ...entry, place: places.get(entry.address) ?? null })),
     lastContactAt: contact ? iso(contact.created_at) : null,
     recentOrders: orders.slice(0, RECENT_ORDERS).map((order) => ({
       id: order.id,

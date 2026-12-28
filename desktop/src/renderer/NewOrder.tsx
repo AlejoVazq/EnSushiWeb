@@ -1,6 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { placeKey } from '../../../src/lib/places';
 import type {
+  ClientAddress,
+  ClientDetail,
   ClientSummary,
   ManualLineRef,
   ManualOrderInput,
@@ -265,7 +268,8 @@ interface NewOrderProps {
   /** A saved order loaded by hand, to change it while it's still "nuevo"; without it, a new one */
   editing?: StaffOrder;
   /** Saved: the new order, or the edited one */
-  onCreated: (order: StaffOrder) => void;
+  /** `warning`: the order was saved but something after it failed (saving the client) */
+  onCreated: (order: StaffOrder, warning?: string) => void;
   onCancel: () => void;
 }
 
@@ -281,8 +285,53 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
   // The saved client whose phone this is; "Guardar como cliente" for one that isn't anyone's
   const [client, setClient] = useState<ClientSummary | null>(null);
   const [saveClient, setSaveClient] = useState(false);
+  // A phone that's a saved client's also brings their name, if none was typed
+  const recognizeClient = useCallback((found: ClientSummary | null) => {
+    setClient(found);
+    if (found) setName((current) => (current.trim() ? current : found.name));
+  }, []);
   const [delivery, setDelivery] = useState<ManualOrderInput['deliveryMethod']>(editing?.deliveryMethod ?? null);
+  const deliveryRef = useRef(delivery);
+  deliveryRef.current = delivery;
   const [address, setAddress] = useState(editing?.address ?? '');
+  // The saved client's addresses (their usual one first), and the one this screen filled in by itself: that one is
+  // replaced if the client changes, a typed one never is
+  const [clientAddresses, setClientAddresses] = useState<ClientAddress[]>([]);
+  const autoAddress = useRef<string | null>(null);
+  const fillAddress = (candidates: ClientAddress[]) => {
+    const usual = candidates[0]?.address;
+    if (!usual) return;
+    const filled = autoAddress.current;
+    setAddress((current) => {
+      if (current.trim() !== '' && current !== filled) return current;
+      autoAddress.current = usual;
+      return usual;
+    });
+  };
+  // The client's addresses, once their phone is recognized; for a delivery, the usual one goes in by itself
+  const clientId = client?.id ?? null;
+  useEffect(() => {
+    if (!clientId) {
+      setClientAddresses([]);
+      // A phone that's nobody's (or another client's): the address filled for the previous one goes away
+      const filled = autoAddress.current;
+      autoAddress.current = null;
+      if (filled) setAddress((current) => (current === filled ? '' : current));
+      return;
+    }
+    let stale = false;
+    void window.ensushi.api('GET', `/api/local/clientes/${clientId}`).then((response) => {
+      if (stale || response.status !== 200) return;
+      const detail = response.data as ClientDetail;
+      const candidates = Array.isArray(detail.addresses) ? detail.addresses : [];
+      setClientAddresses(candidates);
+      if (deliveryRef.current === 'delivery') fillAddress(candidates);
+    });
+    return () => {
+      stale = true;
+    };
+    // fillAddress only touches state setters and refs
+  }, [clientId]);
   const [payment, setPayment] = useState<ManualOrderInput['paymentMethod']>(editing?.paymentMethod ?? null);
   const [notes, setNotes] = useState(editing?.notes ?? '');
   const [codeInput, setCodeInput] = useState(editing?.discountCode ?? '');
@@ -392,6 +441,8 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
         onCreated({ ...order, clientId: created.id, clientName: created.name });
         return;
       }
+      onCreated(order, `El pedido #${order.number} se guardó, pero no el cliente: ${errorOf(saved, 'error del servidor')}. Probá con "Guardar como cliente" en el pedido.`);
+      return;
     }
     onCreated(order);
   };
@@ -583,7 +634,7 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
               onName={setName}
               onPhone={setPhone}
               client={client}
-              onClient={setClient}
+              onClient={recognizeClient}
               saveClient={saveClient}
               onSaveClient={setSaveClient}
             />
@@ -591,7 +642,15 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
               <span className="label">Entrega</span>
               <div className="choices" role="group" aria-label="Entrega">
                 {(['pickup', 'delivery'] as const).map((method) => (
-                  <button key={method} className="choice" aria-pressed={delivery === method} onClick={() => setDelivery(method)}>
+                  <button
+                    key={method}
+                    className="choice"
+                    aria-pressed={delivery === method}
+                    onClick={() => {
+                      setDelivery(method);
+                      if (method === 'delivery') fillAddress(clientAddresses);
+                    }}
+                  >
                     <Icon name={method === 'delivery' ? 'bike' : 'bag'} size="sm" />
                     {DELIVERY_LABELS[method]}
                   </button>
@@ -602,6 +661,46 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
               <div className="field">
                 <label htmlFor="manual-address">Dirección</label>
                 <input id="manual-address" maxLength={160} value={address} onChange={(e) => setAddress(e.target.value)} />
+                {(() => {
+                  const current = clientAddresses.find((entry) => placeKey(entry.address) === placeKey(address));
+                  const others = clientAddresses.filter((entry) => entry !== current);
+                  if (!client || clientAddresses.length === 0) return null;
+                  const where =
+                    current?.place?.status === 'confirmada'
+                      ? 'ubicación confirmada'
+                      : current?.place?.status === 'aproximada'
+                        ? 'ubicación aproximada'
+                        : 'sin ubicar en el mapa';
+                  return (
+                    <span className="hint">
+                      {current && (
+                        <>
+                          {current === clientAddresses[0] ? 'La de siempre' : 'Una de las'} de {client.name} ·{' '}
+                          {current.count === 1 ? '1 envío' : `${current.count} envíos`} · {where}.
+                          {current === clientAddresses[0] && ' Si hoy es otra, cambiala.'}
+                        </>
+                      )}
+                      {others.length > 0 && (
+                        <span className="inline" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                          {current ? 'Otras suyas:' : `Las de ${client.name}:`}
+                          {others.map((entry) => (
+                            <button
+                              key={entry.address}
+                              type="button"
+                              className="btn sm"
+                              onClick={() => {
+                                autoAddress.current = entry.address;
+                                setAddress(entry.address);
+                              }}
+                            >
+                              {entry.address}
+                            </button>
+                          ))}
+                        </span>
+                      )}
+                    </span>
+                  );
+                })()}
               </div>
             )}
             <div className="field">
