@@ -1,6 +1,8 @@
 # Control del local: pagos, clientes, ubicación, stock y deliverys
 
-Fecha: 2026-12-28. Estado: diseño, nada implementado. Rama `app-pedidos`.
+Fecha: 2026-12-28. Estado: etapas 0 y 1 hechas (app 0.8.0, plan en `docs/superpowers/plans/2026-12-28-roles-salida-pagos.md`); 2 a 6 por hacer. Rama `app-pedidos`.
+
+**Roles (decidido después):** el dueño tiene un usuario `admin`; la cocina no ve Ventas ni Stock ni el total del día. Verifican pagos el dueño y Tomás. El fondo del delivery sale de la caja y vuelve al cierre.
 
 Ideas del dueño, ajustadas en tres rondas de preguntas. Se hace por etapas, en este orden; cada etapa se puede publicar sola.
 
