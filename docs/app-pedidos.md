@@ -54,7 +54,9 @@ Variables de entorno (en `.env.production.local` del servidor, nunca en git):
 Pasos:
 
 1. `npm ci && npm run build`
-2. `npm run local-usuario -- cocina` (pide la contraseña; crea las tablas si no existen)
+2. `npm run local-usuario -- cocina` (pide la contraseña; crea las tablas si no existen). El dueño, con
+   `npm run local-usuario -- NOMBRE --admin`: solo el administrador ve Ventas (y Stock). Los demás son `cocina`
+   (`--delivery` para los deliverys). Con la marca también se le cambia el rol a uno que ya existe.
 3. `npm run start` detrás del proxy (con un servicio de systemd o pm2 para que arranque solo).
 4. Backups: ver "Backups" más abajo.
 5. Carpeta para las actualizaciones de la app (ver "Instalador y actualizaciones").

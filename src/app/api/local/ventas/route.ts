@@ -1,6 +1,6 @@
 import { connection } from 'next/server';
 
-import { currentStaff, error, json, ordersByAppEnabled, readJson } from '@/server/http';
+import { ADMIN_ONLY_SALES, currentStaffUser, error, json, ordersByAppEnabled, readJson } from '@/server/http';
 import { listSales } from '@/server/orders';
 import { checkSalesPin, isSalesPinSet } from '@/server/salesPin';
 
@@ -11,7 +11,9 @@ import { checkSalesPin, isSalesPinSet } from '@/server/salesPin';
 export async function GET(request: Request) {
   await connection();
   if (!ordersByAppEnabled()) return error('No disponible.', 404);
-  if (!(await currentStaff(request))) return error('Sesión vencida.', 401);
+  const user = await currentStaffUser(request);
+  if (!user) return error('Sesión vencida.', 401);
+  if (user.role !== 'admin') return error(ADMIN_ONLY_SALES, 403);
   if (await isSalesPinSet()) return error('Ventas pide el PIN: actualizá la app.', 403);
   const params = new URL(request.url).searchParams;
   const result = await listSales(params.get('desde') ?? '', params.get('hasta') ?? '');
@@ -21,8 +23,10 @@ export async function GET(request: Request) {
 /** POST /api/local/ventas { desde, hasta, pin }: the confirmed orders of those days ("AAAA-MM-DD"), with the PIN */
 export async function POST(request: Request) {
   if (!ordersByAppEnabled()) return error('No disponible.', 404);
-  const staffId = await currentStaff(request);
-  if (!staffId) return error('Sesión vencida.', 401);
+  const user = await currentStaffUser(request);
+  if (!user) return error('Sesión vencida.', 401);
+  if (user.role !== 'admin') return error(ADMIN_ONLY_SALES, 403);
+  const staffId = user.id;
   const body = await readJson(request);
   const field = (name: string): unknown => (typeof body === 'object' && body !== null && name in body ? (body as Record<string, unknown>)[name] : null);
   const pin = await checkSalesPin(staffId, field('pin'));

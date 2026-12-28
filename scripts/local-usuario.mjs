@@ -1,6 +1,8 @@
 // Creates (or resets the password of) a user of the shop's desktop app.
 // Usage: npm run local-usuario -- cocina          → asks for the password twice (hidden)
 //        CLAVE=... npm run local-usuario -- cocina → takes it from CLAVE (for scripts)
+//        npm run local-usuario -- alejo --admin   → also sets the role: --admin (sees Ventas), --cocina (the
+//        default for a new user) or --delivery. Without it, an existing user keeps theirs.
 // Uses DATABASE_URL if set; otherwise the development PGlite in .data/pglite (stop `npm run dev` first:
 // only one process can open it at a time).
 import { randomBytes, randomUUID, scrypt } from 'node:crypto';
@@ -10,8 +12,14 @@ import { askHidden, fail, openDb } from './scriptDb.mjs';
 
 const scryptAsync = promisify(scrypt);
 
-const username = (process.argv[2] ?? '').trim().toLowerCase();
-if (!/^[a-z0-9._-]{3,30}$/.test(username)) fail('Uso: npm run local-usuario -- NOMBRE (3 a 30 letras, números, . _ -)');
+const ROLES = ['admin', 'cocina', 'delivery'];
+const args = process.argv.slice(2);
+const flags = args.filter((arg) => arg.startsWith('--'));
+const username = (args.find((arg) => !arg.startsWith('--')) ?? '').trim().toLowerCase();
+const usage = 'Uso: npm run local-usuario -- NOMBRE [--admin | --cocina | --delivery] (3 a 30 letras, números, . _ -)';
+if (!/^[a-z0-9._-]{3,30}$/.test(username) || flags.length > 1) fail(usage);
+const role = flags[0]?.slice(2) ?? null;
+if (role !== null && !ROLES.includes(role)) fail(usage);
 
 let password = process.env.CLAVE;
 if (!password) {
@@ -28,10 +36,10 @@ const passwordHash = `scrypt$${salt.toString('base64')}$${hash.toString('base64'
 const { query, close } = await openDb();
 
 const [row] = await query(
-  `INSERT INTO staff (id, username, password_hash) VALUES ($1, $2, $3)
-   ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash
-   RETURNING (xmax = 0) AS created`,
-  [randomUUID(), username, passwordHash],
+  `INSERT INTO staff (id, username, password_hash, role) VALUES ($1, $2, $3, coalesce($4, 'cocina'))
+   ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = coalesce($4, staff.role)
+   RETURNING (xmax = 0) AS created, role`,
+  [randomUUID(), username, passwordHash, role],
 );
 // A new password logs out the app everywhere it was open with the old one
 if (!row.created) {
@@ -41,4 +49,8 @@ if (!row.created) {
   );
 }
 await close();
-console.log(row.created ? `Listo: creé el usuario ${username}.` : `Listo: cambié la contraseña de ${username}.`);
+console.log(
+  row.created
+    ? `Listo: creé el usuario ${username} (${row.role}).`
+    : `Listo: cambié la contraseña de ${username} (${row.role}).`,
+);

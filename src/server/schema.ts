@@ -186,4 +186,24 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE discount_codes ADD COLUMN open_to_guests boolean NOT NULL DEFAULT false;
   `,
+
+  // 15 — roles of the app's users (only the admin sees Ventas); when an order left the kitchen (or is ready to pick
+  // up) and who marked it; who verified each payment; and each driver's float for the night (out of the drawer,
+  // back at closing)
+  `
+  ALTER TABLE staff ADD COLUMN role text NOT NULL DEFAULT 'cocina' CHECK (role IN ('admin', 'cocina', 'delivery'));
+  ALTER TABLE orders ADD COLUMN out_at timestamptz;
+  ALTER TABLE orders ADD COLUMN out_by text;
+  ALTER TABLE orders ADD COLUMN payment_verified_at timestamptz;
+  ALTER TABLE orders ADD COLUMN payment_verified_by text;
+  CREATE TABLE driver_floats (
+    -- "YYYY-MM-DD" in the shop's time zone
+    day text NOT NULL,
+    driver text NOT NULL,
+    amount integer NOT NULL CHECK (amount >= 0),
+    returned boolean NOT NULL DEFAULT false,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (day, driver)
+  );
+  `,
 ];

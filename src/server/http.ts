@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 
-import { CUSTOMER_COOKIE, readSession } from './auth';
+import { CUSTOMER_COOKIE, getStaffUser, readSession, type StaffUser } from './auth';
 
 export const json = (data: unknown, status = 200): Response => Response.json(data, { status });
 
@@ -29,6 +29,14 @@ export const bearerToken = (request: Request): string | undefined =>
   request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
 
 export const currentStaff = (request: Request): Promise<string | null> => readSession('staff', bearerToken(request));
+
+/** The logged-in user of the shop's app, with their role */
+export const currentStaffUser = async (request: Request): Promise<StaffUser | null> => {
+  const staffId = await currentStaff(request);
+  return staffId ? getStaffUser(staffId) : null;
+};
+
+export const ADMIN_ONLY_SALES = 'Ventas es solo para el administrador.';
 
 /** "Now" for a request; in development the page sends its simulated time (?ahora) so both judge the same hour */
 export const requestDate = (ahora: unknown): Date => {

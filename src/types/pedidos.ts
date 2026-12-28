@@ -5,6 +5,15 @@
 
 export type OrderStatus = 'nuevo' | 'confirmado' | 'rechazado';
 
+/** What a user of the shop's app can do: the admin also sees Ventas (and Stock); a delivery only their trips */
+export type StaffRole = 'admin' | 'cocina' | 'delivery';
+
+/** GET /api/local/sesion: who is logged in on this app */
+export interface StaffSession {
+  username: string;
+  role: StaffRole;
+}
+
 /**
  * Parts of the menu a discount code can leave out: the menu's tabs, with Arma tu combo split into its rolls and
  * its nigiris (a box is discounted item by item).

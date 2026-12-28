@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
+import type { StaffRole } from '@/types/pedidos';
+
 import { getDb } from './db';
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
@@ -156,6 +158,18 @@ export const checkPassword = async (password: string, stored: string): Promise<b
   const expected = Buffer.from(hash, 'base64');
   const given = await scryptAsync(password, Buffer.from(salt, 'base64'), expected.length);
   return timingSafeEqual(expected, given);
+};
+
+export interface StaffUser {
+  id: string;
+  username: string;
+  role: StaffRole;
+}
+
+export const getStaffUser = async (staffId: string): Promise<StaffUser | null> => {
+  const db = await getDb();
+  const [row] = await db.query<StaffUser>('SELECT id, username, role FROM staff WHERE id = $1', [staffId]);
+  return row ?? null;
 };
 
 /** The staff id if the username and password match, or null */

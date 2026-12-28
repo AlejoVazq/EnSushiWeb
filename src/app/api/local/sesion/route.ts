@@ -1,5 +1,8 @@
+import { connection } from 'next/server';
+
 import { createSession, loginStaff } from '@/server/auth';
-import { error, json, ordersByAppEnabled, readJson } from '@/server/http';
+import { currentStaffUser, error, json, ordersByAppEnabled, readJson } from '@/server/http';
+import type { StaffSession } from '@/types/pedidos';
 import { allow, clientIp } from '@/server/rateLimit';
 
 /** POST /api/local/sesion { username, password }: the shop app logs in and gets a token */
@@ -14,4 +17,14 @@ export async function POST(request: Request) {
   const staffId = username && password ? await loginStaff(username, password) : null;
   if (!staffId) return error('Usuario o contraseña incorrectos.', 401);
   return json({ token: await createSession('staff', staffId) });
+}
+
+/** GET /api/local/sesion: who is logged in, and their role (the app hides what isn't theirs) */
+export async function GET(request: Request) {
+  await connection();
+  if (!ordersByAppEnabled()) return error('No disponible.', 404);
+  const user = await currentStaffUser(request);
+  if (!user) return error('Sesión vencida.', 401);
+  const session: StaffSession = { username: user.username, role: user.role };
+  return json(session);
 }
