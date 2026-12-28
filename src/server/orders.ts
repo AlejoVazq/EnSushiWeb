@@ -408,6 +408,26 @@ export const listStaffOrders = async (day: string, isToday: boolean): Promise<St
   return withClients(rows);
 };
 
+/** A driver's name in the orders, from their username: "alejandro" → "Alejandro" */
+export const driverName = (username: string): string => username.charAt(0).toUpperCase() + username.slice(1);
+
+/**
+ * A driver's screen: tonight's confirmed deliveries that are theirs (whatever the case of the name loaded by hand)
+ * or nobody's yet, the ones still to deliver first by time.
+ */
+export const listDriverOrders = async (day: string, driver: string): Promise<StaffOrder[]> => {
+  const db = await getDb();
+  const rows = await db.query<OrderRow>(
+    `SELECT * FROM orders
+     WHERE (created_at AT TIME ZONE $2)::date = $1::date
+       AND status = 'confirmado' AND delivery_method = 'delivery'
+       AND (driver IS NULL OR lower(driver) = lower($3))
+     ORDER BY delivered_at IS NOT NULL, eta, created_at LIMIT 100`,
+    [day, BUSINESS.schedule.timeZone, driver],
+  );
+  return withClients(rows);
+};
+
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 /** A sales export covers at most this many days */
 const MAX_SALES_DAYS = 400;
@@ -477,6 +497,11 @@ export const applyStaffAction = async (orderId: string, body: unknown, staff: St
   if (!isRecord(body)) return { ok: false, status: 400, error: 'Acción inválida.' };
   const db = await getDb();
   let rows: OrderRow[];
+  // A driver only takes deliveries and marks them delivered
+  const isDriver = staff.role === 'delivery';
+  if (isDriver && body.action !== 'tomar-envio' && body.action !== 'entregado' && body.action !== 'no-entregado') {
+    return { ok: false, status: 403, error: 'Eso lo hace el local.' };
+  }
 
   switch (body.action) {
     case 'confirmar': {
@@ -608,10 +633,57 @@ export const applyStaffAction = async (orderId: string, body: unknown, staff: St
       });
       break;
     }
+    case 'tomar-envio': {
+      // A driver takes it: their name goes in "Quién lo lleva" (and their float for the night comes out)
+      const [order] = await db.query<OrderRow>('SELECT * FROM orders WHERE id = $1', [orderId]);
+      if (!order) return { ok: false, status: 404, error: 'No existe ese pedido.' };
+      if (order.delivery_method !== 'delivery') return { ok: false, status: 400, error: 'Solo los envíos llevan delivery.' };
+      if (order.status !== 'confirmado') return { ok: false, status: 400, error: 'Primero hay que confirmar el pedido.' };
+      const name = driverName(staff.username);
+      if (order.driver && order.driver.toLowerCase() !== name.toLowerCase()) {
+        return { ok: false, status: 409, error: `Ya lo lleva ${order.driver}.` };
+      }
+      rows = await db.query<OrderRow>(
+        'UPDATE orders SET driver = $2 WHERE id = $1 AND (driver IS NULL OR lower(driver) = lower($2)) RETURNING *',
+        [orderId, order.driver ?? name],
+      );
+      if (rows.length === 0) return { ok: false, status: 409, error: 'Otro delivery lo tomó recién.' };
+      await ensureDriverFloat(getShopDate(new Date(order.created_at)), order.driver ?? name);
+      break;
+    }
+    case 'entregado':
+    case 'no-entregado': {
+      const [order] = await db.query<OrderRow>('SELECT * FROM orders WHERE id = $1', [orderId]);
+      if (!order) return { ok: false, status: 404, error: 'No existe ese pedido.' };
+      if (order.delivery_method !== 'delivery' || order.status !== 'confirmado') {
+        return { ok: false, status: 400, error: 'Solo un envío confirmado se entrega.' };
+      }
+      if (isDriver && (order.driver ?? '').toLowerCase() !== staff.username.toLowerCase()) {
+        return { ok: false, status: 403, error: 'Primero tocá "Lo llevo yo".' };
+      }
+      if (body.action === 'no-entregado') {
+        rows = await db.query<OrderRow>('UPDATE orders SET delivered_at = NULL WHERE id = $1 RETURNING *', [orderId]);
+        break;
+      }
+      // Delivered means it left too: if the kitchen forgot "Salió", it's marked now (with its packaging)
+      rows = await db.transaction(async (tx) => {
+        if (!order.out_at) {
+          const packed = computePackaging(order.items === null ? null : jsonColumn(order.items));
+          if (packed) await setOrderPacked(tx, orderId, packed, staff.username, `Pedido #${order.number}`);
+        }
+        return tx.query<OrderRow>(
+          `UPDATE orders SET delivered_at = coalesce(delivered_at, now()), out_at = coalesce(out_at, now()),
+             out_by = coalesce(out_by, $2)
+           WHERE id = $1 RETURNING *`,
+          [orderId, staff.username],
+        );
+      });
+      break;
+    }
     case 'volver-a-cocina':
       rows = await db.transaction(async (tx) => {
         await setOrderPacked(tx, orderId, null, staff.username, 'Volvió a cocina');
-        return tx.query<OrderRow>('UPDATE orders SET out_at = NULL, out_by = NULL WHERE id = $1 RETURNING *', [orderId]);
+        return tx.query<OrderRow>('UPDATE orders SET out_at = NULL, out_by = NULL, delivered_at = NULL WHERE id = $1 RETURNING *', [orderId]);
       });
       break;
     case 'empaque': {

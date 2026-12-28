@@ -30,7 +30,7 @@ export const ensureDriverFloat = async (day: string, driver: string): Promise<vo
 export const getCashDay = async (date: Date): Promise<StaffCashDay> => {
   const day = getShopDate(date);
   const db = await getDb();
-  const [opening, orders, drivers, floats] = await Promise.all([
+  const [opening, orders, drivers, floats, staffDrivers] = await Promise.all([
     db.query<{ opening_amount: number }>('SELECT opening_amount FROM cash_days WHERE day = $1', [day]),
     db.query<OrderRow>(
       `SELECT * FROM orders
@@ -45,12 +45,19 @@ export const getCashDay = async (date: Date): Promise<StaffCashDay> => {
       [DRIVER_DAYS],
     ),
     db.query<DriverFloat>('SELECT driver, amount, returned FROM driver_floats WHERE day = $1 ORDER BY updated_at', [day]),
+    db.query<{ username: string }>("SELECT username FROM staff WHERE role = 'delivery' ORDER BY username"),
   ]);
   return {
     day,
     openingAmount: opening[0]?.opening_amount ?? null,
     orders: orders.map(toStaffOrder),
-    drivers: drivers.map((row) => row.driver),
+    // The drivers with their own user first, then the names loaded lately
+    drivers: [
+      ...new Set([
+        ...staffDrivers.map((row) => row.username.charAt(0).toUpperCase() + row.username.slice(1)),
+        ...drivers.map((row) => row.driver),
+      ]),
+    ],
     floats,
   };
 };

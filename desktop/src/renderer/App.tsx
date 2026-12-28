@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 
+import type { StaffSession } from '../../../src/types/pedidos';
 import type { Settings } from '../shared/bridge';
+
+import { DeliveryApp } from './DeliveryApp';
 
 import { Login } from './Login';
 import { Orders } from './Orders';
@@ -14,7 +17,23 @@ export function App() {
   // A new version already downloaded, waiting to be installed
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
 
+  // Who logged in: a driver gets only their deliveries
+  const [session, setSession] = useState<StaffSession | null>(null);
+
   useEffect(() => window.ensushi.onUpdateReady(setUpdateVersion), []);
+
+  useEffect(() => {
+    if (screen !== 'orders') {
+      setSession(null);
+      return;
+    }
+    void window.ensushi.api('GET', '/api/local/sesion').then((response) => {
+      if (response.status === 401) setScreen('login');
+      else if (response.status === 200) setSession(response.data as StaffSession);
+      // Another error (no connection): the normal screen, which keeps retrying and says what's wrong
+      else setSession({ username: '', role: 'cocina' });
+    });
+  }, [screen]);
 
   useEffect(() => {
     void (async () => {
@@ -54,6 +73,16 @@ export function App() {
   }
 
   if (screen === 'login') return <Login onLoggedIn={() => setScreen('orders')} onSettings={() => setScreen('settings')} />;
+
+  if (!session) {
+    return (
+      <div className="center-screen">
+        <p className="muted">Cargando…</p>
+      </div>
+    );
+  }
+
+  if (session.role === 'delivery') return <DeliveryApp username={session.username} onLoggedOut={() => setScreen('login')} />;
 
   return <Orders settings={settings} updateVersion={updateVersion} onLoggedOut={() => setScreen('login')} onSettingsSaved={setSettings} />;
 }

@@ -297,8 +297,9 @@ export type StaffOrderAction =
   | { action: 'empaque'; packed: PackagingLine[] }
   /** A driver takes a delivery for themselves (free or already theirs) */
   | { action: 'tomar-envio' }
-  /** A driver delivered it */
+  /** A driver delivered it (undone with 'no-entregado') */
   | { action: 'entregado' }
+  | { action: 'no-entregado' }
   | { action: 'volver-a-cocina' }
   /** Someone checked the payment came in (cash deliveries also get it when the driver hands in the money) */
   | { action: 'pago-verificado' }

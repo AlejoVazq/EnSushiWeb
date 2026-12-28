@@ -1,9 +1,9 @@
 import { connection } from 'next/server';
 
 import { getShopDate } from '@/lib/schedule';
-import { currentStaff, error, json, ordersByAppEnabled, readJson, requestDate } from '@/server/http';
+import { currentStaff, currentStaffUser, error, json, ordersByAppEnabled, readJson, requestDate } from '@/server/http';
 import { createManualOrder } from '@/server/manualOrders';
-import { listStaffOrders } from '@/server/orders';
+import { driverName, listDriverOrders, listStaffOrders } from '@/server/orders';
 
 /**
  * GET /api/local/pedidos[?dia=AAAA-MM-DD]: the shop app's list, today's by default (plus last night's unanswered
@@ -12,9 +12,12 @@ import { listStaffOrders } from '@/server/orders';
 export async function GET(request: Request) {
   await connection();
   if (!ordersByAppEnabled()) return error('No disponible.', 404);
-  if (!(await currentStaff(request))) return error('Sesión vencida.', 401);
+  const user = await currentStaffUser(request);
+  if (!user) return error('Sesión vencida.', 401);
   const params = new URL(request.url).searchParams;
   const today = getShopDate(requestDate(params.get('ahora')));
+  // A driver: only tonight's deliveries that are theirs or nobody's
+  if (user.role === 'delivery') return json(await listDriverOrders(today, driverName(user.username)));
   const day = params.get('dia') ?? today;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) return error('El día va como AAAA-MM-DD.', 400);
   return json(await listStaffOrders(day, day === today));

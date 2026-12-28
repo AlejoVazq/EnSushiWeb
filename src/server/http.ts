@@ -28,12 +28,19 @@ export const currentCustomer = async (): Promise<string | null> => {
 export const bearerToken = (request: Request): string | undefined =>
   request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
 
-export const currentStaff = (request: Request): Promise<string | null> => readSession('staff', bearerToken(request));
-
-/** The logged-in user of the shop's app, with their role */
+/** The logged-in user of the shop's app, with their role (drivers included) */
 export const currentStaffUser = async (request: Request): Promise<StaffUser | null> => {
-  const staffId = await currentStaff(request);
+  const staffId = await readSession('staff', bearerToken(request));
   return staffId ? getStaffUser(staffId) : null;
+};
+
+/**
+ * The shop's user id for everything but a driver's own screen: a driver (role delivery) only sees and marks their
+ * deliveries, so every other route answers them like an expired session.
+ */
+export const currentStaff = async (request: Request): Promise<string | null> => {
+  const user = await currentStaffUser(request);
+  return user && user.role !== 'delivery' ? user.id : null;
 };
 
 export const ADMIN_ONLY_SALES = 'Ventas es solo para el administrador.';
