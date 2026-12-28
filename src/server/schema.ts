@@ -255,4 +255,16 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE orders ADD COLUMN packed jsonb;
   ALTER TABLE orders ADD COLUMN delivered_at timestamptz;
   `,
+  // 17: where each driver is while out delivering (their phone sends it; the customer's page and the shop's map show
+  // it), and no more Ventas PIN (only the admin gets in)
+  `
+  CREATE TABLE driver_positions (
+    driver text PRIMARY KEY,
+    lat double precision NOT NULL,
+    lng double precision NOT NULL,
+    accuracy integer,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  );
+  DELETE FROM shop_settings WHERE key = 'sales_pin';
+  `,
 ];

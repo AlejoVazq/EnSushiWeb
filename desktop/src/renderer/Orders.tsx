@@ -606,6 +606,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                   drivers={drivers}
                   onUpdated={replaceOrder}
                   onDeleted={removeOrder}
+                  canDelete={role === 'admin'}
                   onBack={() => setSelectedId(null)}
                   onEdit={() => {
                     setEditingId(selected.id);

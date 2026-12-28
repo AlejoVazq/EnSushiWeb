@@ -1,7 +1,6 @@
 import { currentStaff, currentStaffUser, error, json, ordersByAppEnabled, readJson } from '@/server/http';
 import { updateManualOrder } from '@/server/manualOrders';
 import { applyStaffAction, deleteOrder } from '@/server/orders';
-import { checkSalesPin } from '@/server/salesPin';
 
 /**
  * PATCH /api/local/pedidos/[id]: confirm with a time, reject with a reason, mark as printed, split a mixed payment,
@@ -23,13 +22,11 @@ export async function PUT(request: Request, { params }: RouteContext<'/api/local
   return result.ok ? json(result.order) : error(result.error, result.status);
 }
 
-/** DELETE /api/local/pedidos/[id] { pin }: deletes the order for good (a test, a duplicate), with the Ventas PIN */
+/** DELETE /api/local/pedidos/[id] (admin): deletes the order for good (a test, a duplicate) */
 export async function DELETE(request: Request, { params }: RouteContext<'/api/local/pedidos/[id]'>) {
   if (!ordersByAppEnabled()) return error('No disponible.', 404);
-  const staffId = await currentStaff(request);
-  if (!staffId) return error('Sesión vencida.', 401);
-  const body = await readJson(request);
-  const pin = await checkSalesPin(staffId, typeof body === 'object' && body !== null && 'pin' in body ? body.pin : null);
-  if (!pin.ok) return error(pin.status === 403 && pin.error === 'Ventas pide el PIN.' ? 'Para eliminarlo hace falta el PIN de Ventas.' : pin.error, pin.status);
+  const user = await currentStaffUser(request);
+  if (!user) return error('Sesión vencida.', 401);
+  if (user.role !== 'admin') return error('Eliminar pedidos es solo para el administrador.', 403);
   return (await deleteOrder((await params).id)) ? json({ ok: true }) : error('No existe ese pedido.', 404);
 }

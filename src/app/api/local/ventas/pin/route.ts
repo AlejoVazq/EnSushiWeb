@@ -1,27 +1,24 @@
 import { connection } from 'next/server';
 
-import { ADMIN_ONLY_SALES, currentStaffUser, error, json, ordersByAppEnabled, readJson } from '@/server/http';
-import { checkSalesPin, isSalesPinSet } from '@/server/salesPin';
+import { ADMIN_ONLY_SALES, currentStaffUser, error, json, ordersByAppEnabled } from '@/server/http';
 
-/** GET /api/local/ventas/pin: whether Ventas asks for a PIN ({ required }) */
+/**
+ * Ventas had a PIN up to app 0.8.0; now only the admin gets in, with their own user. These answers keep the installed
+ * 0.8.0 apps working until they update: no PIN is ever asked for.
+ */
 export async function GET(request: Request) {
   await connection();
   if (!ordersByAppEnabled()) return error('No disponible.', 404);
   const user = await currentStaffUser(request);
   if (!user) return error('Sesión vencida.', 401);
   if (user.role !== 'admin') return error(ADMIN_ONLY_SALES, 403);
-  return json({ required: await isSalesPinSet() });
+  return json({ required: false });
 }
 
-/** POST /api/local/ventas/pin { pin }: checks the PIN before showing Ventas */
 export async function POST(request: Request) {
   if (!ordersByAppEnabled()) return error('No disponible.', 404);
   const user = await currentStaffUser(request);
   if (!user) return error('Sesión vencida.', 401);
   if (user.role !== 'admin') return error(ADMIN_ONLY_SALES, 403);
-  const staffId = user.id;
-  const body = await readJson(request);
-  const pin = typeof body === 'object' && body !== null && 'pin' in body ? body.pin : null;
-  const result = await checkSalesPin(staffId, pin);
-  return result.ok ? json({ ok: true }) : error(result.error, result.status);
+  return json({ ok: true });
 }
