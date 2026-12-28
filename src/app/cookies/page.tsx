@@ -39,6 +39,10 @@ export default function CookiesPage() {
           <strong>ensushi-checkout</strong>: lo que vas escribiendo en el checkout (entrega, pago, observaciones). Se
           borra al cerrar la pestaña.
         </li>
+        <li>
+          <strong>ensushi-cocina-cerrada</strong>: que ya viste el aviso de que la cocina cerró por hoy, para no
+          mostrártelo de nuevo. Se borra al cerrar la pestaña.
+        </li>
       </ul>
 
       <h2>Cookies de Cloudflare</h2>

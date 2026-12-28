@@ -21,6 +21,7 @@ import { ComingSoonStrips } from './ComingSoon';
 import { ExtrasList } from './ExtraRow';
 import { FloatingCartBar } from './FloatingCartBar';
 import { SiteHeader } from './SiteHeader';
+import { ClosedKitchen } from './ClosedKitchen';
 import { StatusBand } from './StatusBand';
 
 export function Shop() {
@@ -84,6 +85,7 @@ export function Shop() {
             <div className="pt-4 pb-2">
               <StatusBand />
             </div>
+            <ClosedKitchen />
 
             <CategoryNav active={activeCategory} onSelect={selectCategory} />
 
