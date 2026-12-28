@@ -461,12 +461,13 @@ export const listSales = async (from: string, to: string): Promise<SalesResult> 
 };
 
 /**
- * An order for its status page: a guest's with its link (the id is a random UUID), an account's only with that
- * account's session. Null otherwise.
+ * An order for its status page: a guest's or one loaded by hand with its link (the id is a random UUID), an account's
+ * only with that account's session. Null otherwise.
  */
 export const getCustomerOrder = async (customerId: string | null, orderId: string): Promise<CustomerOrder | null> => {
   const db = await getDb();
-  const [row] = await db.query<OrderRow>('SELECT * FROM orders WHERE id = $1 AND (guest OR customer_id = $2)', [
+  // Orders loaded by hand (customer_id null: they asked by WhatsApp) also open with the link the shop sends them
+  const [row] = await db.query<OrderRow>('SELECT * FROM orders WHERE id = $1 AND (guest OR customer_id IS NULL OR customer_id = $2)', [
     orderId,
     customerId,
   ]);

@@ -110,6 +110,10 @@ export const readyMessage = (order: StaffOrder, settings: Settings): string =>
     settings.pickupAddress ? ` Podés pasar a buscarlo por ${settings.pickupAddress}.` : ' Ya podés pasar a buscarlo.'
   }`;
 
+/** A delivery left the kitchen: the link to its page, where the customer follows the driver on the map */
+export const onTheWayMessage = (order: StaffOrder, settings: Settings): string =>
+  `¡Hola ${firstName(order.customerName)}! Tu pedido #${order.number} de ${SHOP_NAME} ya salió para tu casa. Podés seguir al delivery en el mapa acá: ${settings.serverUrl.replace(/\/$/, '')}/pedido/${order.id}`;
+
 export const rejectMessage = (order: StaffOrder, reason: string): string =>
   `¡Hola ${firstName(order.customerName)}! Lamentablemente no podemos tomar tu pedido #${order.number} de ${SHOP_NAME}: ${reason.trim()}. Disculpá las molestias.`;
 

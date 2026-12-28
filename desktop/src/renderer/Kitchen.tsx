@@ -110,7 +110,7 @@ export function Kitchen({ orders, onGone, onBack, onPacked, onOpen }: KitchenPro
       <div key={order.id} className={`krow${late ? ' late' : ''}${isGone ? ' gone' : ''}`}>
         <div className="t">
           {order.eta}
-          <small className="num">{isGone && goneAt ? `${pickup ? 'listo' : 'salió'} ${formatTime(goneAt)}` : describeUntil(diff)}</small>
+          <small className="num">{order.deliveredAt ? `entregado ${formatTime(order.deliveredAt)}` : isGone && goneAt ? `${pickup ? 'listo' : 'salió'} ${formatTime(goneAt)}` : describeUntil(diff)}</small>
         </div>
         <div className="items">
           {order.lines.map((line, index) => (

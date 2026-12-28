@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { StaffCashDay, StaffMenu, StaffOrder, StaffRole, StaffSession } from '../../../src/types/pedidos';
 import type { Settings } from '../shared/bridge';
-import { comandaHtml, formatPrice, formatTime, readyMessage } from '../shared/textos';
+import { comandaHtml, formatPrice, formatTime, onTheWayMessage, readyMessage } from '../shared/textos';
 import { formatDay, today } from '../shared/ventas';
 
 import { Cash } from './Cash';
@@ -278,7 +278,8 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
     }
     if (response.status !== 200) return errorText(response.data);
     replaceOrder(response.data as StaffOrder);
-    if (out && order.deliveryMethod === 'pickup') await window.ensushi.openWhatsApp(order.phone, readyMessage(order, settings));
+    // Pickups: "ya está listo"; deliveries: "ya salió", with the link to follow the driver on the map
+    if (out) await window.ensushi.openWhatsApp(order.phone, order.deliveryMethod === 'pickup' ? readyMessage(order, settings) : onTheWayMessage(order, settings));
     return null;
   };
 
@@ -410,7 +411,11 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
         ) : order.status === 'confirmado' ? (
           <span className="tag confirmado">
             <Icon name="check" size="xs" />
-            {goneAt ? `${order.deliveryMethod === 'pickup' ? 'listo' : 'salió'} ${formatTime(goneAt)}` : `sale ${order.eta ?? ''}`}
+            {order.deliveredAt
+              ? `entregado ${formatTime(order.deliveredAt)}`
+              : goneAt
+                ? `${order.deliveryMethod === 'pickup' ? 'listo' : 'salió'} ${formatTime(goneAt)}`
+                : `sale ${order.eta ?? ''}`}
           </span>
         ) : (
           <span className="tag rechazado">rechazado</span>
