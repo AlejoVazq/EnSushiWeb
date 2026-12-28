@@ -1,8 +1,22 @@
 import { randomUUID } from 'node:crypto';
 
+import { addOrderSpend, favoriteOf, type SectionSpend } from '@/lib/favoriteSection';
 import { normalizePhone } from '@/lib/phone';
-import type { ClientDetail, ClientProduct, ClientSummary, OrderLineSnapshot, OrderStatus } from '@/types/pedidos';
+import { getShopDate } from '@/lib/schedule';
+import {
+  DISCOUNT_SECTIONS,
+  type ClientDetail,
+  type ClientProduct,
+  type ClientSummary,
+  type DiscountSection,
+  type LoyaltyResult,
+  type ManualOrderLine,
+  type OrderLineSnapshot,
+  type OrderStatus,
+  type RecoverClient,
+} from '@/types/pedidos';
 
+import type { StaffUser } from './auth';
 import { getDb } from './db';
 
 /**
@@ -155,6 +169,9 @@ export const updateClient = async (id: string, body: unknown): Promise<ClientRes
   return client ? { ok: true, client } : { ok: false, status: 404, error: 'No existe ese cliente.' };
 };
 
+/** pg parses jsonb; keep working if a driver hands it back as text */
+const jsonOf = <T>(value: T | string): T => (typeof value === 'string' ? (JSON.parse(value) as T) : value);
+
 const TOP_PRODUCTS = 5;
 const RECENT_ORDERS = 20;
 
@@ -170,14 +187,36 @@ export const getClient = async (id: string): Promise<ClientDetail | null> => {
     total: number;
     status: OrderStatus;
     lines: OrderLineSnapshot[] | string;
-  }>('SELECT id, number, created_at, total, status, lines FROM orders WHERE client_id = $1 ORDER BY created_at DESC', [id]);
+    items: ManualOrderLine[] | string | null;
+    delivery_method: 'pickup' | 'delivery';
+    address: string | null;
+  }>(
+    `SELECT id, number, created_at, total, status, lines, items, delivery_method, address
+     FROM orders WHERE client_id = $1 ORDER BY created_at DESC`,
+    [id],
+  );
 
   const products = new Map<string, number>();
+  const spend: SectionSpend = {};
+  const addresses = new Map<string, { address: string; count: number }>();
   for (const order of orders) {
     if (order.status !== 'confirmado') continue;
-    const lines = typeof order.lines === 'string' ? (JSON.parse(order.lines) as OrderLineSnapshot[]) : order.lines;
+    const lines = jsonOf(order.lines);
     for (const line of lines) products.set(line.name, (products.get(line.name) ?? 0) + line.quantity);
+    addOrderSpend(spend, order.items === null ? null : jsonOf(order.items), lines);
+    const address = order.delivery_method === 'delivery' ? order.address?.trim() : '';
+    if (address) {
+      // "Belgrano 450" and "belgrano  450" are the same one
+      const key = address.toLowerCase().replace(/\s+/g, ' ');
+      const seen = addresses.get(key);
+      addresses.set(key, { address: seen?.address ?? address, count: (seen?.count ?? 0) + 1 });
+    }
   }
+  const usual = [...addresses.values()].sort((a, b) => b.count - a.count)[0];
+  const [contact] = await db.query<{ created_at: Date | string }>(
+    'SELECT created_at FROM client_contacts WHERE client_id = $1 ORDER BY created_at DESC LIMIT 1',
+    [id],
+  );
   const topProducts: ClientProduct[] = [...products.entries()]
     .map(([name, quantity]) => ({ name, quantity }))
     .sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name))
@@ -186,6 +225,10 @@ export const getClient = async (id: string): Promise<ClientDetail | null> => {
   return {
     ...summary,
     topProducts,
+    sectionSpend: spend,
+    favorite: favoriteOf(spend),
+    usualAddress: usual?.address ?? null,
+    lastContactAt: contact ? iso(contact.created_at) : null,
     recentOrders: orders.slice(0, RECENT_ORDERS).map((order) => ({
       id: order.id,
       number: order.number,
@@ -228,4 +271,114 @@ export const attachOrder = async (orderId: string, phone: string, customerId: st
   }
   await db.query('UPDATE orders SET client_id = $2 WHERE id = $1', [orderId, clientId]);
   return clientId;
+};
+
+// ─── Clients to win back ────────────────────────────────────────────────────
+
+/** A regular has at least this many confirmed orders */
+const REGULAR_ORDERS = 3;
+/** Shown to win back once their last confirmed order is older than this */
+const RECOVER_AFTER_DAYS = 14;
+/** After a loyalty message they're left alone this long (or until they order again) */
+const CONTACT_QUIET_DAYS = 30;
+
+/**
+ * GET /api/local/clientes/recuperar: regulars who haven't ordered in more than 2 weeks, not contacted since their last
+ * order (nor in the last 30 days), the longest gone first
+ */
+export const listToRecover = async (): Promise<RecoverClient[]> => {
+  const db = await getDb();
+  const rows = await db.query<ClientRow & { last_contact_at: Date | string | null }>(
+    `SELECT * FROM (
+       SELECT c.id, c.name, c.phone, c.created_at, cu.email,
+         count(o.id) FILTER (WHERE o.status = 'confirmado')::int AS orders,
+         coalesce(sum(o.total) FILTER (WHERE o.status = 'confirmado'), 0)::int AS spent,
+         max(o.created_at) FILTER (WHERE o.status = 'confirmado') AS last_order_at,
+         (SELECT max(k.created_at) FROM client_contacts k WHERE k.client_id = c.id) AS last_contact_at
+       FROM clients c
+       LEFT JOIN customers cu ON cu.id = c.customer_id
+       LEFT JOIN orders o ON o.client_id = c.id
+       GROUP BY c.id, cu.email
+     ) t
+     WHERE orders >= $1
+       AND last_order_at < now() - make_interval(days => $2)
+       AND (last_contact_at IS NULL OR (last_contact_at < last_order_at OR last_contact_at < now() - make_interval(days => $3)))
+       -- Nobody already waiting on an order
+       AND NOT EXISTS (SELECT 1 FROM orders n WHERE n.client_id = t.id AND n.status = 'nuevo')
+     ORDER BY last_order_at
+     LIMIT 200`,
+    [REGULAR_ORDERS, RECOVER_AFTER_DAYS, CONTACT_QUIET_DAYS],
+  );
+  if (rows.length === 0) return [];
+  const orders = await db.query<{ client_id: string; items: ManualOrderLine[] | string | null; lines: OrderLineSnapshot[] | string }>(
+    `SELECT client_id, items, lines FROM orders WHERE client_id = ANY($1) AND status = 'confirmado'`,
+    [rows.map((row) => row.id)],
+  );
+  const spendOf = new Map<string, SectionSpend>();
+  for (const order of orders) {
+    const spend = spendOf.get(order.client_id) ?? {};
+    addOrderSpend(spend, order.items === null ? null : jsonOf(order.items), jsonOf(order.lines));
+    spendOf.set(order.client_id, spend);
+  }
+  return rows.map((row) => ({
+    ...toSummary(row),
+    favorite: favoriteOf(spendOf.get(row.id) ?? {}),
+    lastContactAt: row.last_contact_at ? iso(row.last_contact_at) : null,
+  }));
+};
+
+const SECTION_IDS = DISCOUNT_SECTIONS.map((section) => section.id);
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const randomCode = (): string =>
+  `VUELVE-${Array.from({ length: 5 }, () => CODE_LETTERS[Math.floor(Math.random() * CODE_LETTERS.length)]).join('')}`;
+
+/** "2026-12-28" + 6 days → "2027-01-03" */
+const addDays = (day: string, days: number): string => new Date(Date.parse(`${day}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+export type LoyaltyWriteResult = { ok: true; result: LoyaltyResult } | { ok: false; status: number; error: string };
+
+/**
+ * POST /api/local/clientes/[id]/fidelidad { percent, days, section }: a code only that client can use, once, off one
+ * part of the menu (what they order the most), from today; guests too (most clients order without an account)
+ */
+export const createLoyaltyCode = async (clientId: string, body: unknown, staff: StaffUser, now: Date): Promise<LoyaltyWriteResult> => {
+  if (!isRecord(body)) return { ok: false, status: 400, error: 'Datos inválidos.' };
+  const { percent, days, section } = body;
+  if (typeof percent !== 'number' || !Number.isInteger(percent) || percent < 1 || percent > 50) {
+    return { ok: false, status: 400, error: 'El descuento va de 1 a 50 %.' };
+  }
+  if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 60) {
+    return { ok: false, status: 400, error: 'Dura de 1 a 60 días.' };
+  }
+  if (typeof section !== 'string' || !SECTION_IDS.includes(section as DiscountSection)) {
+    return { ok: false, status: 400, error: 'Elegí a qué parte del menú aplica.' };
+  }
+  const db = await getDb();
+  const [client] = await db.query<{ id: string }>('SELECT id FROM clients WHERE id = $1', [clientId]);
+  if (!client) return { ok: false, status: 404, error: 'No existe ese cliente.' };
+
+  const today = getShopDate(now);
+  const validUntil = addDays(today, days - 1);
+  const excludes = SECTION_IDS.filter((id) => id !== section);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const code = randomCode();
+    try {
+      await db.query(
+        `INSERT INTO discount_codes (code, kind, value, valid_from, valid_until, max_uses, once_per_customer, active, excludes,
+           open_to_guests, client_id)
+         VALUES ($1, 'percent', $2, $3, $4, 1, true, true, $5, true, $6)`,
+        [code, percent, today, validUntil, excludes, clientId],
+      );
+    } catch (cause) {
+      if (isUniqueViolation(cause)) continue;
+      throw cause;
+    }
+    await db.query(
+      'INSERT INTO client_contacts (id, client_id, staff, code, percent, section) VALUES ($1, $2, $3, $4, $5, $6)',
+      [randomUUID(), clientId, staff.username, code, percent, section],
+    );
+    return { ok: true, result: { code, validUntil } };
+  }
+  return { ok: false, status: 500, error: 'No se pudo crear el código. Probá de nuevo.' };
 };

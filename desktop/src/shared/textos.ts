@@ -1,4 +1,4 @@
-import type { StaffOrder } from '../../../src/types/pedidos';
+import { DISCOUNT_SECTIONS, type DiscountSection, type StaffOrder } from '../../../src/types/pedidos';
 
 import type { Settings } from './bridge';
 
@@ -74,6 +74,20 @@ export const confirmMessage = (order: StaffOrder, eta: string, settings: Setting
       : []),
     '¡Gracias!',
   ].join('\n');
+
+/** "Sushiburgers", "Combos", "Rolls de Arma tu combo" */
+export const sectionLabel = (section: DiscountSection): string =>
+  DISCOUNT_SECTIONS.find((item) => item.id === section)?.label ?? section;
+
+/** The loyalty message for a regular who stopped ordering, with their code ("2027-01-03" → "3/1") */
+export const loyaltyMessage = (name: string, percent: number, section: DiscountSection, code: string, validUntil: string): string => {
+  const [, month = '', day = ''] = validUntil.split('-');
+  return [
+    `¡Hola ${firstName(name)}! Hace un tiempito que no te vemos por ${SHOP_NAME} y te extrañamos.`,
+    `Te dejamos un ${percent}% de descuento en ${sectionLabel(section)} con el código ${code}, hasta el ${Number(day)}/${Number(month)}.`,
+    'Lo usás al pedir en ensushi.ar o escribiéndonos por acá. ¡Te esperamos!',
+  ].join('\n');
+};
 
 /** "Listo" on a pickup: it can be picked up now */
 export const readyMessage = (order: StaffOrder, settings: Settings): string =>

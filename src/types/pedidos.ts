@@ -133,8 +133,37 @@ export interface ClientProduct {
 export interface ClientDetail extends ClientSummary {
   /** Up to 5, most ordered first (confirmed orders) */
   topProducts: ClientProduct[];
+  /** What they spend on each part of the menu (confirmed orders saved with their menu lines), integer ARS */
+  sectionSpend: Partial<Record<DiscountSection, number>>;
+  /** The part of the menu they spend the most on; null if nothing can be told */
+  favorite: DiscountSection | null;
+  /** The address they ask deliveries to the most, as typed; null if they never asked for one */
+  usualAddress: string | null;
+  /** ISO date of the last loyalty message sent to them, null if never */
+  lastContactAt: string | null;
   /** Up to 20, newest first, any status */
   recentOrders: { id: string; number: number; createdAt: string; total: number; status: OrderStatus }[];
+}
+
+/** GET /api/local/clientes/recuperar: a regular (3+ confirmed orders) who hasn't ordered in more than 2 weeks */
+export interface RecoverClient extends ClientSummary {
+  favorite: DiscountSection | null;
+  lastContactAt: string | null;
+}
+
+/** POST /api/local/clientes/[id]/fidelidad: a code for that client only, off what they order the most */
+export interface LoyaltyInput {
+  /** 1 to 50 */
+  percent: number;
+  /** How many days it lasts, today included (1 to 60) */
+  days: number;
+  section: DiscountSection;
+}
+
+export interface LoyaltyResult {
+  code: string;
+  /** "YYYY-MM-DD", last day it can be used */
+  validUntil: string;
 }
 
 /** What the customer sees on their order's page */

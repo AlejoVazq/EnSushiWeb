@@ -206,4 +206,53 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (day, driver)
   );
   `,
+
+  // 16 — loyalty codes for one client and who was contacted; where each delivery address is on the map; packaging
+  // supplies and their moves (what each order took when it left the kitchen); when a driver delivered an order
+  `
+  ALTER TABLE discount_codes ADD COLUMN client_id text REFERENCES clients (id);
+  CREATE TABLE client_contacts (
+    id text PRIMARY KEY,
+    client_id text NOT NULL REFERENCES clients (id),
+    staff text NOT NULL,
+    code text,
+    percent integer,
+    section text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX client_contacts_client ON client_contacts (client_id, created_at DESC);
+
+  -- One row per address as typed (normalized key), shared by every order and client with it
+  CREATE TABLE places (
+    key text PRIMARY KEY,
+    address text NOT NULL,
+    lat double precision,
+    lng double precision,
+    status text NOT NULL CHECK (status IN ('aproximada', 'confirmada', 'no-encontrada')),
+    confirmed_by text,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  );
+
+  -- Names live in the code (src/config/supplies.ts); a missing row is 0 with no alert
+  CREATE TABLE supplies (
+    id text PRIMARY KEY,
+    quantity integer NOT NULL DEFAULT 0,
+    min_alert integer NOT NULL DEFAULT 0 CHECK (min_alert >= 0)
+  );
+  CREATE TABLE stock_moves (
+    id serial PRIMARY KEY,
+    supply_id text NOT NULL,
+    delta integer NOT NULL,
+    reason text NOT NULL CHECK (reason IN ('pedido', 'compra', 'ajuste')),
+    order_id text,
+    staff text,
+    note text,
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX stock_moves_created ON stock_moves (created_at DESC);
+
+  -- What was taken from the stock when the order left the kitchen (PackagingLine[]); null = nothing taken
+  ALTER TABLE orders ADD COLUMN packed jsonb;
+  ALTER TABLE orders ADD COLUMN delivered_at timestamptz;
+  `,
 ];

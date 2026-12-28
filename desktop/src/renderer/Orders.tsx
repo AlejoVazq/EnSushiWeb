@@ -21,6 +21,9 @@ const POLL_MS = 5000;
 /** An order waiting more than LATE_AFTER_MS beeps again every REMIND_MS, until someone answers it */
 const REMIND_MS = 2 * 60_000;
 
+/** Clients to win back change slowly (a day passing, an order): asked for now and then */
+const RECOVER_POLL_MS = 10 * 60_000;
+
 /** Today's menu changes only come from this app, so it's asked for less often (another PC, or a new day) */
 const MENU_POLL_MS = 60_000;
 
@@ -99,6 +102,8 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
   // Who is logged in: null until the server answers (meanwhile nothing admin-only shows)
   const [role, setRole] = useState<StaffRole | null>(null);
+  // Clients to win back, for the rail's count
+  const [toRecover, setToRecover] = useState(0);
   // Drivers used lately, for the order's Delivery block to suggest
   const [usualDrivers, setUsualDrivers] = useState<string[]>([]);
   // Orders already seen, so only really new ones beep (null until the first load: those don't beep)
@@ -143,6 +148,16 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
       else if (response.status === 200) setRole((response.data as StaffSession).role);
     })();
   }, [onLoggedOut]);
+
+  useEffect(() => {
+    const load = () =>
+      void window.ensushi.api('GET', '/api/local/clientes/recuperar').then((response) => {
+        if (response.status === 200 && Array.isArray(response.data)) setToRecover(response.data.length);
+      });
+    load();
+    const timer = window.setInterval(load, RECOVER_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -418,6 +433,11 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                 {item.panel === 'cocina' && inKitchen > 0 && (
                   <span className="count soft" aria-label={`${inKitchen} en cocina`}>
                     {inKitchen}
+                  </span>
+                )}
+                {item.panel === 'clientes' && toRecover > 0 && (
+                  <span className="count soft" aria-label={`${toRecover} para recuperar`}>
+                    {toRecover}
                   </span>
                 )}
               </button>

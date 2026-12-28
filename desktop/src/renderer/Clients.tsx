@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
-import type { ClientDetail, ClientSummary, OrderStatus } from '../../../src/types/pedidos';
+import type { ClientDetail, ClientSummary, OrderStatus, RecoverClient } from '../../../src/types/pedidos';
 import { formatPhone, formatPrice } from '../shared/textos';
 import { formatDay, shopDay, today } from '../shared/ventas';
 
+import { LoyaltyBlock, RecoverList } from './Loyalty';
 import { errorOf, Icon } from './ui';
 
 type Sort = 'ausencia' | 'nombre' | 'gastado';
@@ -53,6 +54,13 @@ function ClientList({ onOpen }: { onOpen: (id: string) => void }) {
   const [clients, setClients] = useState<ClientSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [toRecover, setToRecover] = useState<RecoverClient[] | null>(null);
+
+  useEffect(() => {
+    void window.ensushi.api('GET', '/api/local/clientes/recuperar').then((response) => {
+      if (response.status === 200 && Array.isArray(response.data)) setToRecover(response.data as RecoverClient[]);
+    });
+  }, []);
 
   useEffect(() => {
     let stale = false;
@@ -101,6 +109,8 @@ function ClientList({ onOpen }: { onOpen: (id: string) => void }) {
           }}
         />
       )}
+
+      {toRecover && !query.trim() && <RecoverList clients={toRecover} since={sinceLastOrder} onOpen={onOpen} />}
 
       <div className="inline" style={{ gap: 12 }}>
         <input
@@ -285,7 +295,17 @@ function ClientPage({ id, onBack }: { id: string; onBack: () => void }) {
               <dd>{client.orders > 0 ? formatPrice(Math.round(client.spent / client.orders)) : '—'}</dd>
             </div>
           </dl>
-          <p className="muted small">Solo cuentan los pedidos confirmados.</p>
+          <p className="muted small">
+            Solo cuentan los pedidos confirmados.
+            {client.usualAddress && (
+              <>
+                {' '}
+                Dirección donde más pide: <b>{client.usualAddress}</b>.
+              </>
+            )}
+          </p>
+
+          <LoyaltyBlock key={client.id} client={client} onSent={() => setVersion((v) => v + 1)} />
 
           <section className="block">
             <div className="block-head">

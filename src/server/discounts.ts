@@ -23,6 +23,8 @@ interface CodeRow {
   active: boolean;
   /** DiscountSection ids; anything else (a section that no longer exists) is ignored */
   excludes: string[] | null;
+  /** A loyalty code for one saved client only */
+  client_id: string | null;
   created_at: Date | string;
   uses?: number;
 }
@@ -88,6 +90,15 @@ export const checkServerCode = async (
   }
   // A guest has no account to count by: on codes open to them, the phone counts too
   const phone = row.open_to_guests ? (who.phone ?? null) : null;
+  // A loyalty code: only its client, by their phone or their account (the phone arrives with the order; until then the
+  // checkout can't tell, and the shop's app decides by itself)
+  if (row.client_id && who.phone) {
+    const [owner] = await db.query<{ id: string }>(
+      'SELECT id FROM clients WHERE id = $1 AND (phone = $2 OR ($3::text IS NOT NULL AND customer_id = $3))',
+      [row.client_id, who.phone, who.customerId],
+    );
+    if (!owner) return { ok: false, error: 'Ese código es de otro cliente.' };
+  }
   if (row.once_per_customer && (who.customerId || phone)) {
     const [mine] = await db.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM orders
@@ -104,7 +115,8 @@ export const checkServerCode = async (
 export const listCodes = async (): Promise<StaffDiscountCode[]> => {
   const db = await getDb();
   const rows = await db.query<CodeRow>(
-    `SELECT c.*, (${USES}) AS uses FROM discount_codes c ORDER BY c.active DESC, c.created_at DESC`,
+    // Loyalty codes are seen from each client, not here
+    `SELECT c.*, (${USES}) AS uses FROM discount_codes c WHERE c.client_id IS NULL ORDER BY c.active DESC, c.created_at DESC`,
   );
   return rows.map(toStaffCode);
 };
