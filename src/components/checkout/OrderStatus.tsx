@@ -11,9 +11,14 @@ import { getAccount, getOrder, linkOrder, type ApiResult } from '@/lib/pedidosAp
 import type { CustomerOrder } from '@/types/pedidos';
 
 import { LoginSheet } from './LoginSheet';
+import { TrackingMap } from './TrackingMap';
 
 /** The invitation for guests: unknown until asked, offered, or done (this order went into the new account) */
 type Invite = 'unknown' | 'offer' | 'linked' | 'none';
+
+/** "21:47", in the shop's time zone */
+const formatClock = (iso: string) =>
+  new Date(iso).toLocaleTimeString(BUSINESS.locale, { timeZone: BUSINESS.schedule.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 /** How often the page asks for news while the shop hasn't answered */
 const POLL_MS = 10_000;
@@ -30,11 +35,13 @@ export function OrderStatus() {
       const next = await getOrder(id);
       if (!active) return;
       setResult(next);
-      // Keep asking while it's waiting (or the connection failed), and a confirmed pickup until it's ready
+      // Keep asking while it's waiting (or the connection failed), a confirmed pickup until it's ready and a
+      // delivery until it's delivered (on its way, the driver moves on the map)
       const waiting =
         !next.ok ||
         next.data.status === 'nuevo' ||
-        (next.data.status === 'confirmado' && next.data.deliveryMethod === 'pickup' && !next.data.readyAt);
+        (next.data.status === 'confirmado' && next.data.deliveryMethod === 'pickup' && !next.data.readyAt) ||
+        (next.data.status === 'confirmado' && next.data.deliveryMethod === 'delivery' && !next.data.deliveredAt);
       if (waiting) timer = window.setTimeout(load, POLL_MS);
     };
     void load();
@@ -93,7 +100,27 @@ export function OrderStatus() {
         </>
       )}
 
-      {order?.status === 'confirmado' && !order.readyAt && (
+      {order?.status === 'confirmado' && order.deliveredAt && (
+        <>
+          <h1 className="font-title text-2xl text-balance">¡Pedido #{order.number} entregado!</h1>
+          <p className="text-lg">Que lo disfrutes. ¡Gracias por elegirnos!</p>
+        </>
+      )}
+
+      {order?.status === 'confirmado' && order.outAt && !order.deliveredAt && (
+        <>
+          <h1 className="font-title text-2xl text-balance">¡Tu pedido #{order.number} está en camino!</h1>
+          {order.tracking && (order.tracking.driver || order.tracking.destination) && <TrackingMap tracking={order.tracking} />}
+          <p className="text-washi-muted">
+            {order.tracking?.driver
+              ? `El mapa muestra dónde está el delivery (ubicación de las ${formatClock(order.tracking.driver.updatedAt)}) y se actualiza solo.`
+              : 'Ya salió del local. Cuando el celular del delivery mande su ubicación, la vas a ver acá.'}
+          </p>
+          <p className="text-washi-muted">Total: {formatPrice(order.total)}.</p>
+        </>
+      )}
+
+      {order?.status === 'confirmado' && !order.readyAt && !order.outAt && !order.deliveredAt && (
         <>
           <h1 className="font-title text-2xl text-balance">¡Pedido #{order.number} confirmado!</h1>
           <p className="text-lg">

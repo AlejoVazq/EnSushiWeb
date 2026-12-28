@@ -150,3 +150,31 @@ body {
     transition-duration: 1ms !important;
   }
 }
+
+/* Seguimiento del envío (Leaflet): la casa del cliente en grafito, el delivery en turquesa */
+.track-pin-wrap {
+  background: none;
+  border: none;
+}
+.track-pin {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgb(43 45 51 / 0.35);
+}
+.track-pin--home {
+  background: var(--color-washi);
+  color: var(--color-sumi-1);
+}
+.track-pin--driver {
+  background: var(--color-hora);
+  color: var(--color-hora-fg);
+  box-shadow: 0 0 0 8px rgb(5 125 135 / 0.2), 0 2px 8px rgb(43 45 51 / 0.35);
+}
+.leaflet-container {
+  font-family: var(--font-ui);
+}
+

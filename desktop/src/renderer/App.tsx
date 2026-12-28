@@ -82,7 +82,7 @@ export function App() {
     );
   }
 
-  if (session.role === 'delivery') return <DeliveryApp username={session.username} onLoggedOut={() => setScreen('login')} />;
+  if (session.role === 'delivery') return <DeliveryApp username={session.username} server={settings.serverUrl} onLoggedOut={() => setScreen('login')} />;
 
   return <Orders settings={settings} updateVersion={updateVersion} onLoggedOut={() => setScreen('login')} onSettingsSaved={setSettings} />;
 }

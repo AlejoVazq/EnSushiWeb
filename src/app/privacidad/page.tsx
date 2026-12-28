@@ -49,6 +49,10 @@ export default function PrivacidadPage() {
       <ul>
         <li>Preparar y entregar tu pedido, y avisarte por WhatsApp la hora o si no lo podemos tomar.</li>
         <li>
+          Mostrarte, mientras tu envío está en camino, dónde está el delivery en un mapa. Esa ubicación es del celular de
+          quien reparte, se ve solo en la página de tu pedido y deja de mostrarse cuando lo entrega.
+        </li>
+        <li>
           Si te registraste, completar tus datos la próxima vez que pidas (nombre, celular y la dirección del último
           envío) y dejarte usar códigos de descuento.
         </li>
@@ -78,7 +82,8 @@ export default function PrivacidadPage() {
         </li>
         <li>
           <strong>OpenStreetMap</strong>: ubica en el mapa la dirección de los envíos (solo recibe la dirección, sin tu
-          nombre ni tu celular).
+          nombre ni tu celular) y dibuja el mapa. Las imágenes del mapa pasan por nuestro servidor, así que tu navegador
+          no se conecta con OpenStreetMap.
         </li>
       </ul>
       <p>Algunos de estos servicios pueden guardar información fuera de la Argentina.</p>

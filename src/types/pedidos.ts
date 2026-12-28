@@ -30,6 +30,35 @@ export const DISCOUNT_SECTIONS: readonly { id: DiscountSection; label: string }[
   { id: 'salsas', label: 'Salsas & complementos' },
 ];
 
+/** Where a driver is while out delivering (their phone sends it every few seconds) */
+export interface DriverPosition {
+  driver: string;
+  lat: number;
+  lng: number;
+  /** Meters, as the phone reports it; null if unknown */
+  accuracy: number | null;
+  updatedAt: string;
+}
+
+/** POST /api/local/ubicacion */
+export interface DriverPositionInput {
+  lat: number;
+  lng: number;
+  accuracy?: number | null;
+}
+
+/** GET /api/local/mapa: the shop's spot (its address, located like any delivery) and the drivers out right now */
+export interface StaffMap {
+  shop: { lat: number; lng: number; address: string; status: StaffPlace['status'] } | null;
+  drivers: DriverPosition[];
+}
+
+/** A customer's delivery on its way: where the driver is (only if it's fresh) and where it goes */
+export interface DeliveryTracking {
+  driver: { lat: number; lng: number; updatedAt: string } | null;
+  destination: { lat: number; lng: number } | null;
+}
+
 /** Packaging supplies the shop counts (boxes, bags, sauces in blisters, chopsticks) */
 export type SupplyId =
   | 'caja-chica'
@@ -289,6 +318,12 @@ export interface CustomerOrder {
   total: number;
   /** Pickups: ISO date when it was ready to pick up; null until then (and for deliveries) */
   readyAt: string | null;
+  /** Deliveries: ISO date when it left the kitchen; null until then */
+  outAt: string | null;
+  /** Deliveries: ISO date when the driver delivered it */
+  deliveredAt: string | null;
+  /** Deliveries out and not delivered yet: the map (null otherwise) */
+  tracking: DeliveryTracking | null;
 }
 
 /** PATCH /api/local/pedidos/[id] */

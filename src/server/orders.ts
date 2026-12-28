@@ -10,7 +10,16 @@ import { formatList } from '@/lib/format';
 import { normalizePhone } from '@/lib/phone';
 import { checkSchedule, getScheduleStatus, getShopDate } from '@/lib/schedule';
 import type { CartItem, DiscountCode, OrderDetails } from '@/types';
-import type { CustomerOrder, ManualOrderLine, OrderLineSnapshot, OrderStatus, PackagingLine, StaffOrder } from '@/types/pedidos';
+import type {
+  CustomerOrder,
+  DeliveryTracking,
+  ManualOrderLine,
+  OrderLineSnapshot,
+  OrderStatus,
+  PackagingLine,
+  StaffOrder,
+  StaffPlace,
+} from '@/types/pedidos';
 
 import { attachOrder } from './clients';
 import type { StaffUser } from './auth';
@@ -21,6 +30,7 @@ import { requestDate } from './http';
 import { getLiveMenu } from './liveMenu';
 import { locateLater, placesFor } from './places';
 import { readPackaging, setOrderPacked } from './stock';
+import { clearPosition, positionOf } from './driverPositions';
 
 /** A customer (or a guest's phone) can't have more than this many orders waiting for the shop's answer */
 const MAX_PENDING_PER_CUSTOMER = 3;
@@ -461,6 +471,8 @@ export const getCustomerOrder = async (customerId: string | null, orderId: strin
     customerId,
   ]);
   if (!row) return null;
+  const isDelivery = row.delivery_method === 'delivery';
+  const onTheWay = isDelivery && row.status === 'confirmado' && row.out_at !== null && row.delivered_at === null;
   return {
     id: row.id,
     number: row.number,
@@ -470,7 +482,23 @@ export const getCustomerOrder = async (customerId: string | null, orderId: strin
     deliveryMethod: row.delivery_method,
     total: row.total,
     // Only pickups: "it's ready, come get it"
-    readyAt: row.delivery_method === 'pickup' && row.status === 'confirmado' && row.out_at ? iso(row.out_at) : null,
+    readyAt: !isDelivery && row.status === 'confirmado' && row.out_at ? iso(row.out_at) : null,
+    outAt: isDelivery && row.status === 'confirmado' && row.out_at ? iso(row.out_at) : null,
+    deliveredAt: isDelivery && row.status === 'confirmado' && row.delivered_at ? iso(row.delivered_at) : null,
+    tracking: onTheWay ? await trackingOf(row) : null,
+  };
+};
+
+/** On its way: where its driver is (a fresh spot only) and its address on the map, if it was found */
+const trackingOf = async (row: OrderRow): Promise<DeliveryTracking> => {
+  const [position, places] = await Promise.all([
+    row.driver ? positionOf(row.driver) : Promise.resolve(null),
+    row.address ? placesFor([row.address]) : Promise.resolve(new Map<string, StaffPlace>()),
+  ]);
+  const place = row.address ? places.get(row.address) : undefined;
+  return {
+    driver: position ? { lat: position.lat, lng: position.lng, updatedAt: position.updatedAt } : null,
+    destination: place && place.lat !== null && place.lng !== null ? { lat: place.lat, lng: place.lng } : null,
   };
 };
 
@@ -678,6 +706,15 @@ export const applyStaffAction = async (orderId: string, body: unknown, staff: St
           [orderId, staff.username],
         );
       });
+      // Nothing else of theirs on the way: their spot stops being shown (the phone also stops sending it)
+      if (order.driver) {
+        const [left] = await db.query<{ count: number }>(
+          `SELECT count(*)::int AS count FROM orders
+           WHERE lower(driver) = lower($1) AND status = 'confirmado' AND out_at IS NOT NULL AND delivered_at IS NULL`,
+          [order.driver],
+        );
+        if ((left?.count ?? 0) === 0) await clearPosition(order.driver);
+      }
       break;
     }
     case 'volver-a-cocina':

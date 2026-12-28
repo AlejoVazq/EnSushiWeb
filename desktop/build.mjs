@@ -48,6 +48,8 @@ copyFileSync('src/renderer/index.html', 'dist/index.html');
 // Fonts travel with the app (the window can't load anything from the internet) and the logo is the web's own
 cpSync('src/renderer/fonts', 'dist/fonts', { recursive: true });
 copyFileSync('../public/logo.png', 'dist/logo.png');
+// The map's styles (Leaflet), next to the page
+copyFileSync('node_modules/leaflet/dist/leaflet.css', 'dist/leaflet.css');
 
 // Browser version: paths from /local/ (the page is served at /local), not indexed, and a fresh script each version
 writeFileSync(
@@ -58,4 +60,5 @@ writeFileSync(
 );
 cpSync('src/renderer/fonts', '../public/local/fonts', { recursive: true });
 copyFileSync('../public/logo.png', '../public/local/logo.png');
+copyFileSync('node_modules/leaflet/dist/leaflet.css', '../public/local/leaflet.css');
 console.log('Listo: dist/');

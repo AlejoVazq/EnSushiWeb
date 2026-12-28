@@ -14,6 +14,8 @@ import { NewOrder } from './NewOrder';
 import { isLate, LATE_AFTER_MS, OrderDetail, waitingFor } from './OrderDetail';
 import { Sales } from './Sales';
 import { Stock } from './Stock';
+import { MapScreen } from './MapScreen';
+import { DeliveryApp } from './DeliveryApp';
 import { SettingsPanel } from './SettingsPanel';
 import { Icon, isTyping, type IconName } from './ui';
 
@@ -57,12 +59,14 @@ const dayBefore = (day: string): string => new Date(Date.parse(`${day}T12:00:00Z
 const dayLabel = (day: string): string =>
   `${new Date(`${day}T12:00:00Z`).toLocaleDateString('es-AR', { weekday: 'short', timeZone: 'UTC' }).replace('.', '')} ${formatDay(day).slice(0, 5)}`;
 
-type Panel = 'pedidos' | 'cocina' | 'nuevo' | 'caja' | 'menu' | 'codigos' | 'ventas' | 'stock' | 'clientes' | 'ajustes';
+type Panel = 'pedidos' | 'cocina' | 'mapa' | 'repartir' | 'nuevo' | 'caja' | 'menu' | 'codigos' | 'ventas' | 'stock' | 'clientes' | 'ajustes';
 
 /** `adminOnly`: only the admin's user sees it (the kitchen doesn't see the day's sales) */
 const NAV: readonly { panel: Panel; label: string; icon: IconName; adminOnly?: true }[] = [
   { panel: 'pedidos', label: 'Pedidos', icon: 'inbox' },
   { panel: 'cocina', label: 'En cocina', icon: 'pot' },
+  { panel: 'mapa', label: 'Mapa', icon: 'map' },
+  { panel: 'repartir', label: 'Repartir', icon: 'bike' },
   { panel: 'nuevo', label: 'Nuevo pedido', icon: 'plus' },
   { panel: 'caja', label: 'Caja', icon: 'cash' },
   { panel: 'menu', label: 'Menú de hoy', icon: 'utensils' },
@@ -104,6 +108,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
   // Who is logged in: null until the server answers (meanwhile nothing admin-only shows)
   const [role, setRole] = useState<StaffRole | null>(null);
+  const [username, setUsername] = useState('');
   // Clients to win back, for the rail's count
   const [toRecover, setToRecover] = useState(0);
   // Admin: supplies running low, for the rail's count
@@ -151,7 +156,10 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
     void (async () => {
       const response = await window.ensushi.api('GET', '/api/local/sesion');
       if (response.status === 401) onLoggedOut();
-      else if (response.status === 200) setRole((response.data as StaffSession).role);
+      else if (response.status === 200) {
+        setRole((response.data as StaffSession).role);
+        setUsername((response.data as StaffSession).username);
+      }
     })();
   }, [onLoggedOut]);
 
@@ -659,6 +667,8 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
           {panel === 'codigos' && <DiscountCodes />}
           {panel === 'ventas' && role === 'admin' && <Sales />}
           {panel === 'stock' && role === 'admin' && <Stock onLow={setLowStock} />}
+          {panel === 'mapa' && <MapScreen orders={orders} server={settings.serverUrl} onOpen={openOrder} />}
+          {panel === 'repartir' && username && <DeliveryApp username={username} server={settings.serverUrl} embedded onLoggedOut={onLoggedOut} />}
           {panel === 'clientes' && <Clients openId={clientId} onOpen={setClientId} />}
           {panel === 'ajustes' && <SettingsPanel settings={settings} onSaved={onSettingsSaved} />}
         </div>
