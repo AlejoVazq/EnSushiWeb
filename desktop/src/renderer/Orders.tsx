@@ -13,6 +13,7 @@ import { MenuToday, changeMenu } from './MenuToday';
 import { NewOrder } from './NewOrder';
 import { isLate, LATE_AFTER_MS, OrderDetail, waitingFor } from './OrderDetail';
 import { Sales } from './Sales';
+import { Stock } from './Stock';
 import { SettingsPanel } from './SettingsPanel';
 import { Icon, isTyping, type IconName } from './ui';
 
@@ -56,7 +57,7 @@ const dayBefore = (day: string): string => new Date(Date.parse(`${day}T12:00:00Z
 const dayLabel = (day: string): string =>
   `${new Date(`${day}T12:00:00Z`).toLocaleDateString('es-AR', { weekday: 'short', timeZone: 'UTC' }).replace('.', '')} ${formatDay(day).slice(0, 5)}`;
 
-type Panel = 'pedidos' | 'cocina' | 'nuevo' | 'caja' | 'menu' | 'codigos' | 'ventas' | 'clientes' | 'ajustes';
+type Panel = 'pedidos' | 'cocina' | 'nuevo' | 'caja' | 'menu' | 'codigos' | 'ventas' | 'stock' | 'clientes' | 'ajustes';
 
 /** `adminOnly`: only the admin's user sees it (the kitchen doesn't see the day's sales) */
 const NAV: readonly { panel: Panel; label: string; icon: IconName; adminOnly?: true }[] = [
@@ -67,6 +68,7 @@ const NAV: readonly { panel: Panel; label: string; icon: IconName; adminOnly?: t
   { panel: 'menu', label: 'Menú de hoy', icon: 'utensils' },
   { panel: 'codigos', label: 'Códigos', icon: 'tag' },
   { panel: 'ventas', label: 'Ventas', icon: 'chart', adminOnly: true },
+  { panel: 'stock', label: 'Stock', icon: 'box', adminOnly: true },
   { panel: 'clientes', label: 'Clientes', icon: 'users' },
   { panel: 'ajustes', label: 'Ajustes', icon: 'sliders' },
 ];
@@ -104,6 +106,8 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [role, setRole] = useState<StaffRole | null>(null);
   // Clients to win back, for the rail's count
   const [toRecover, setToRecover] = useState(0);
+  // Admin: supplies running low, for the rail's count
+  const [lowStock, setLowStock] = useState(0);
   // Drivers used lately, for the order's Delivery block to suggest
   const [usualDrivers, setUsualDrivers] = useState<string[]>([]);
   // Orders already seen, so only really new ones beep (null until the first load: those don't beep)
@@ -158,6 +162,19 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
     const timer = window.setInterval(load, RECOVER_POLL_MS);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Only the admin hears about the stock
+  useEffect(() => {
+    if (role !== 'admin') return;
+    const load = () =>
+      void window.ensushi.api('GET', '/api/local/stock').then((response) => {
+        const data = response.data as { supplies?: { low: boolean }[] } | null;
+        if (response.status === 200 && Array.isArray(data?.supplies)) setLowStock(data.supplies.filter((supply) => supply.low).length);
+      });
+    load();
+    const timer = window.setInterval(load, MENU_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [role]);
 
   useEffect(() => {
     void refresh();
@@ -435,6 +452,11 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                     {inKitchen}
                   </span>
                 )}
+                {item.panel === 'stock' && lowStock > 0 && (
+                  <span className="count" aria-label={`${lowStock} insumos con poco stock`}>
+                    {lowStock}
+                  </span>
+                )}
                 {item.panel === 'clientes' && toRecover > 0 && (
                   <span className="count soft" aria-label={`${toRecover} para recuperar`}>
                     {toRecover}
@@ -608,6 +630,12 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
               orders={orders}
               onGone={(order) => markOut(order, true)}
               onBack={(order) => markOut(order, false)}
+              onPacked={async (order, packed) => {
+                const response = await window.ensushi.api('PATCH', `/api/local/pedidos/${order.id}`, { action: 'empaque', packed });
+                if (response.status !== 200) return errorText(response.data);
+                replaceOrder(response.data as StaffOrder);
+                return null;
+              }}
               onOpen={openOrder}
             />
           )}
@@ -617,6 +645,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
           {panel === 'menu' && <MenuToday menu={menu} loadError={menuError} onChange={setMenu} />}
           {panel === 'codigos' && <DiscountCodes />}
           {panel === 'ventas' && role === 'admin' && <Sales />}
+          {panel === 'stock' && role === 'admin' && <Stock onLow={setLowStock} />}
           {panel === 'clientes' && <Clients openId={clientId} onOpen={setClientId} />}
           {panel === 'ajustes' && <SettingsPanel settings={settings} onSaved={onSettingsSaved} />}
         </div>

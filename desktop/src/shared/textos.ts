@@ -1,4 +1,4 @@
-import { DISCOUNT_SECTIONS, type DiscountSection, type StaffOrder } from '../../../src/types/pedidos';
+import { DISCOUNT_SECTIONS, SUPPLIES, type DiscountSection, type PackagingLine, type StaffOrder } from '../../../src/types/pedidos';
 
 import type { Settings } from './bridge';
 
@@ -74,6 +74,13 @@ export const confirmMessage = (order: StaffOrder, eta: string, settings: Setting
       : []),
     '¡Gracias!',
   ].join('\n');
+
+/** "1 caja grande · 3 soja · 1 FM9" */
+export const packagingText = (lines: readonly PackagingLine[]): string =>
+  lines.map((line) => `${line.quantity} ${SUPPLIES.find((supply) => supply.id === line.supply)?.short ?? line.supply}`).join(' · ');
+
+/** What the order goes out in: what it took from the stock once out, the suggested packaging before */
+export const orderPackaging = (order: StaffOrder): PackagingLine[] | null => order.packed ?? order.packaging;
 
 /** "Sushiburgers", "Combos", "Rolls de Arma tu combo" */
 export const sectionLabel = (section: DiscountSection): string =>
@@ -161,5 +168,14 @@ export const comandaHtml = (order: StaffOrder, paperWidth: number): string => {
     ${order.deliveryFee > 0 ? row('Envío', formatPrice(order.deliveryFee)) : ''}
     ${order.adjustment !== 0 ? row('Ajuste', `${order.adjustment > 0 ? '+' : '-'}${formatPrice(Math.abs(order.adjustment))}`) : ''}
     <div class="row big"><span>Total</span><span>${formatPrice(order.total)}</span></div>
+    ${(() => {
+      // So it goes out the same every time: exactly what to put in
+      const packaging = orderPackaging(order);
+      return packaging && packaging.length > 0
+        ? `<hr><div><b>EMPAQUE</b></div>${packaging
+            .map((line) => `<div>${line.quantity} ${e(SUPPLIES.find((supply) => supply.id === line.supply)?.name ?? line.supply)}</div>`)
+            .join('')}`
+        : '';
+    })()}
   </body></html>`;
 };

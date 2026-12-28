@@ -30,6 +30,82 @@ export const DISCOUNT_SECTIONS: readonly { id: DiscountSection; label: string }[
   { id: 'salsas', label: 'Salsas & complementos' },
 ];
 
+/** Packaging supplies the shop counts (boxes, bags, sauces in blisters, chopsticks) */
+export type SupplyId =
+  | 'caja-chica'
+  | 'caja-grande'
+  | 'clamshell'
+  | 'caja-nachos'
+  | 'guacamole'
+  | 'fm8'
+  | 'fm9'
+  | 'palitos'
+  | 'soja'
+  | 'teriyaki'
+  | 'buenos-aires'
+  | 'wasabi';
+
+/** In the order they're packed and listed */
+export const SUPPLIES: readonly { id: SupplyId; name: string; short: string }[] = [
+  { id: 'caja-grande', name: 'Caja grande (20–30 piezas)', short: 'caja grande' },
+  { id: 'caja-chica', name: 'Caja chica (10–15 piezas)', short: 'caja chica' },
+  { id: 'clamshell', name: 'Clamshell de hamburguesa', short: 'clamshell' },
+  { id: 'caja-nachos', name: 'Caja de nachos', short: 'nachos' },
+  { id: 'guacamole', name: 'Tarrito de guacamole', short: 'guacamole' },
+  { id: 'soja', name: 'Salsa de soja (blister)', short: 'soja' },
+  { id: 'teriyaki', name: 'Teriyaki (blister)', short: 'teriyaki' },
+  { id: 'buenos-aires', name: 'Buenos Aires (blister)', short: 'Buenos Aires' },
+  { id: 'wasabi', name: 'Wasabi (blister)', short: 'wasabi' },
+  { id: 'palitos', name: 'Palitos (par)', short: 'palitos' },
+  { id: 'fm8', name: 'Bolsa FM8', short: 'FM8' },
+  { id: 'fm9', name: 'Bolsa FM9', short: 'FM9' },
+];
+
+/** How many of a supply an order takes */
+export interface PackagingLine {
+  supply: SupplyId;
+  quantity: number;
+}
+
+/** GET /api/local/stock (admin): each supply, what's left and its alert */
+export interface StaffSupply {
+  id: SupplyId;
+  name: string;
+  quantity: number;
+  /** Alert when the quantity is at or below this; 0 = no alert */
+  minAlert: number;
+  low: boolean;
+}
+
+export interface StaffStockMove {
+  id: number;
+  supply: SupplyId;
+  /** + came in, − went out */
+  delta: number;
+  reason: 'pedido' | 'compra' | 'ajuste';
+  orderNumber: number | null;
+  staff: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface StaffStock {
+  supplies: StaffSupply[];
+  /** The last moves, newest first */
+  moves: StaffStockMove[];
+}
+
+/** POST /api/local/stock: a purchase that came in (+), or a fix after counting (the real quantity now) */
+export type StockInput =
+  | { supply: SupplyId; kind: 'compra'; quantity: number; note?: string }
+  | { supply: SupplyId; kind: 'ajuste'; count: number; note: string };
+
+/** PATCH /api/local/stock */
+export interface StockAlertInput {
+  supply: SupplyId;
+  minAlert: number;
+}
+
 /** One ordered line as text and prices at the moment of ordering ("2× Combo Kanituna · 24 piezas") */
 export interface OrderLineSnapshot {
   quantity: number;
@@ -103,6 +179,12 @@ export interface StaffOrder {
   paymentVerifiedAt: string | null;
   /** The app user who checked it */
   paymentVerifiedBy: string | null;
+  /** What it should be packed in (from its menu lines); null for orders saved without them */
+  packaging: PackagingLine[] | null;
+  /** What was taken from the stock when it left the kitchen; null = nothing yet */
+  packed: PackagingLine[] | null;
+  /** Deliveries: ISO date when the driver delivered it; null until then */
+  deliveredAt: string | null;
   /** Deliveries: where the address is on the map (null for pickups) */
   place: StaffPlace | null;
   /** The saved client this order belongs to (found by its phone), null if none */
@@ -208,8 +290,15 @@ export type StaffOrderAction =
   /** The shop's PC takes a waiting print (only one PC gets it: 409 if another already did) */
   | { action: 'tomar-impresion' }
   | { action: 'cobro'; cashAmount: number }
-  /** Out of the kitchen: "Salió" (deliveries) / "Listo" (pickups); undone with 'volver-a-cocina' */
-  | { action: 'salio' }
+  /** Out of the kitchen: "Salió" (deliveries) / "Listo" (pickups); undone with 'volver-a-cocina'. It takes the
+   * packaging from the stock: `packed` when it was corrected, the suggested one otherwise */
+  | { action: 'salio'; packed?: PackagingLine[] }
+  /** Corrects what an order that already left took from the stock */
+  | { action: 'empaque'; packed: PackagingLine[] }
+  /** A driver takes a delivery for themselves (free or already theirs) */
+  | { action: 'tomar-envio' }
+  /** A driver delivered it */
+  | { action: 'entregado' }
   | { action: 'volver-a-cocina' }
   /** Someone checked the payment came in (cash deliveries also get it when the driver hands in the money) */
   | { action: 'pago-verificado' }

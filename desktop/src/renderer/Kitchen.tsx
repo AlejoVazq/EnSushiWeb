@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
-import type { StaffOrder } from '../../../src/types/pedidos';
-import { formatTime } from '../shared/textos';
+import { SUPPLIES, type PackagingLine, type StaffOrder } from '../../../src/types/pedidos';
+import { formatTime, orderPackaging, packagingText } from '../shared/textos';
 
 import { Icon } from './ui';
 
@@ -20,20 +20,70 @@ const describeUntil = (diff: number): string => {
   return `en ${diff} min`;
 };
 
+/** Fixes what an order that already left took from the stock (a bag more, a sauce less) */
+function PackagingEditor({ order, onSave, onCancel }: { order: StaffOrder; onSave: (lines: PackagingLine[]) => void; onCancel: () => void }) {
+  const start = orderPackaging(order) ?? [];
+  const [counts, setCounts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(SUPPLIES.map((supply) => [supply.id, String(start.find((line) => line.supply === supply.id)?.quantity ?? 0)])),
+  );
+  return (
+    <div className="block" style={{ gridColumn: '1 / -1' }}>
+      <div className="block-head">
+        <h3>Empaque del #{order.number}</h3>
+        <span className="muted small">Lo que salió de verdad: el stock se corrige con la diferencia.</span>
+      </div>
+      <div className="inline" style={{ gap: 12 }}>
+        {SUPPLIES.map((supply) => (
+          <label key={supply.id} className="field" style={{ width: 120 }}>
+            <span className="small">{supply.short}</span>
+            <input
+              inputMode="numeric"
+              className="num"
+              value={counts[supply.id] ?? '0'}
+              onChange={(e) => setCounts((prev) => ({ ...prev, [supply.id]: e.target.value.replace(/\D/g, '').slice(0, 3) }))}
+            />
+          </label>
+        ))}
+      </div>
+      <div className="inline">
+        <button
+          className="btn primary"
+          onClick={() =>
+            onSave(
+              SUPPLIES.flatMap((supply) => {
+                const quantity = Number(counts[supply.id] || 0);
+                return quantity > 0 ? [{ supply: supply.id, quantity }] : [];
+              }),
+            )
+          }
+        >
+          Guardar empaque
+        </button>
+        <button className="btn ghost" onClick={onCancel}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface KitchenProps {
   orders: StaffOrder[];
   /** "Salió" (delivery) / "Listo" (pickup: it also tells the customer); saved on the server */
   onGone: (order: StaffOrder) => Promise<string | null>;
   onBack: (order: StaffOrder) => Promise<string | null>;
+  /** Fixes the packaging an order took from the stock */
+  onPacked: (order: StaffOrder, lines: PackagingLine[]) => Promise<string | null>;
   onOpen: (id: string) => void;
 }
 
 /** Confirmed orders by the time they go out, with how long is left; "Salió" / "Listo" takes them off the board */
-export function Kitchen({ orders, onGone, onBack, onOpen }: KitchenProps) {
+export function Kitchen({ orders, onGone, onBack, onPacked, onOpen }: KitchenProps) {
   const [now, setNow] = useState(() => new Date());
   const [showGone, setShowGone] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const run = async (order: StaffOrder, action: (order: StaffOrder) => Promise<string | null>) => {
     setBusyId(order.id);
@@ -75,6 +125,22 @@ export function Kitchen({ orders, onGone, onBack, onOpen }: KitchenProps) {
               {order.notes}
             </span>
           )}
+          {(() => {
+            const packaging = orderPackaging(order);
+            return packaging && packaging.length > 0 ? (
+              <small className="muted">
+                Empaque: {packagingText(packaging)}
+                {isGone && (
+                  <>
+                    {' · '}
+                    <button className="row-link small" onClick={() => setEditingId(editingId === order.id ? null : order.id)}>
+                      Corregir
+                    </button>
+                  </>
+                )}
+              </small>
+            ) : null;
+          })()}
         </div>
         <button className="who" onClick={() => onOpen(order.id)} title="Ver el pedido">
           <b className="num">
@@ -100,6 +166,16 @@ export function Kitchen({ orders, onGone, onBack, onOpen }: KitchenProps) {
             <Icon name="check" size="sm" />
             {pickup ? 'Listo' : 'Salió'}
           </button>
+        )}
+        {editingId === order.id && (
+          <PackagingEditor
+            order={order}
+            onCancel={() => setEditingId(null)}
+            onSave={(lines) => {
+              setEditingId(null);
+              void run(order, (target) => onPacked(target, lines));
+            }}
+          />
         )}
       </div>
     );

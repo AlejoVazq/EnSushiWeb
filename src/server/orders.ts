@@ -4,12 +4,13 @@ import { cartTotal, lineMenuItems, lineSubtotal, restoreItems } from '@/lib/cart
 import { getLineDetail, getLineName } from '@/lib/cartLine';
 import { createOrder, NOTES_MAX_LENGTH, validateCheckout, type CheckoutForm } from '@/lib/checkout';
 import { normalizeCode } from '@/lib/discounts';
+import { computePackaging } from '@/lib/packaging';
 import { BUSINESS } from '@/config/business';
 import { formatList } from '@/lib/format';
 import { normalizePhone } from '@/lib/phone';
 import { checkSchedule, getScheduleStatus, getShopDate } from '@/lib/schedule';
 import type { CartItem, DiscountCode, OrderDetails } from '@/types';
-import type { CustomerOrder, ManualOrderLine, OrderLineSnapshot, OrderStatus, StaffOrder } from '@/types/pedidos';
+import type { CustomerOrder, ManualOrderLine, OrderLineSnapshot, OrderStatus, PackagingLine, StaffOrder } from '@/types/pedidos';
 
 import { attachOrder } from './clients';
 import type { StaffUser } from './auth';
@@ -19,6 +20,7 @@ import { checkServerCode } from './discounts';
 import { requestDate } from './http';
 import { getLiveMenu } from './liveMenu';
 import { locateLater, placesFor } from './places';
+import { readPackaging, setOrderPacked } from './stock';
 
 /** A customer (or a guest's phone) can't have more than this many orders waiting for the shop's answer */
 const MAX_PENDING_PER_CUSTOMER = 3;
@@ -287,6 +289,8 @@ export interface OrderRow {
   out_by: string | null;
   payment_verified_at: Date | string | null;
   payment_verified_by: string | null;
+  packed: PackagingLine[] | string | null;
+  delivered_at: Date | string | null;
   guest: boolean;
   adjustment: number;
   discount_code: string | null;
@@ -336,6 +340,9 @@ export const toStaffOrder = (row: OrderRow): StaffOrder => ({
   outBy: row.out_by,
   paymentVerifiedAt: row.payment_verified_at ? iso(row.payment_verified_at) : null,
   paymentVerifiedBy: row.payment_verified_by,
+  packaging: computePackaging(row.items === null ? null : jsonColumn(row.items)),
+  packed: row.packed === null || row.packed === undefined ? null : jsonColumn(row.packed),
+  deliveredAt: row.delivered_at ? iso(row.delivered_at) : null,
   place: null,
   clientId: row.client_id ?? null,
   clientName: row.client_name ?? null,
@@ -372,7 +379,11 @@ const ORDER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 export const deleteOrder = async (orderId: string): Promise<boolean> => {
   if (!ORDER_ID_PATTERN.test(orderId)) return false;
   const db = await getDb();
-  const rows = await db.query<{ id: string }>('DELETE FROM orders WHERE id = $1 RETURNING id', [orderId]);
+  // What it took from the stock goes back first
+  const rows = await db.transaction(async (tx) => {
+    await setOrderPacked(tx, orderId, null, null, 'Pedido eliminado');
+    return tx.query<{ id: string }>('DELETE FROM orders WHERE id = $1 RETURNING id', [orderId]);
+  });
   return rows.length > 0;
 };
 
@@ -481,11 +492,15 @@ export const applyStaffAction = async (orderId: string, body: unknown, staff: St
     case 'rechazar': {
       const reason = text(body.reason, 300).trim();
       if (!reason) return { ok: false, status: 400, error: 'Falta el motivo.' };
-      rows = await db.query<OrderRow>(
-        `UPDATE orders SET status = 'rechazado', reject_reason = $2, eta = NULL, decided_at = now()
-         WHERE id = $1 RETURNING *`,
-        [orderId, reason],
-      );
+      // Rejected after it left the kitchen (it happens): its packaging goes back to the stock
+      rows = await db.transaction(async (tx) => {
+        await setOrderPacked(tx, orderId, null, staff.username, 'Pedido rechazado');
+        return tx.query<OrderRow>(
+          `UPDATE orders SET status = 'rechazado', reject_reason = $2, eta = NULL, decided_at = now(), out_at = NULL, out_by = NULL
+           WHERE id = $1 RETURNING *`,
+          [orderId, reason],
+        );
+      });
       break;
     }
     case 'impreso':
@@ -574,19 +589,43 @@ export const applyStaffAction = async (orderId: string, body: unknown, staff: St
       );
       break;
     case 'salio': {
-      // Left the kitchen (a delivery) or ready to pick up: every PC (and the customer's page) sees it
-      const [order] = await db.query<OrderRow>('SELECT status FROM orders WHERE id = $1', [orderId]);
+      // Left the kitchen (a delivery) or ready to pick up: every PC (and the customer's page) sees it, and its
+      // packaging leaves the stock (as corrected, or the suggested one)
+      const corrected = body.packed === undefined ? undefined : readPackaging(body.packed);
+      if (corrected === null) return { ok: false, status: 400, error: 'El empaque no es válido.' };
+      const [order] = await db.query<OrderRow>('SELECT * FROM orders WHERE id = $1', [orderId]);
       if (!order) return { ok: false, status: 404, error: 'No existe ese pedido.' };
       if (order.status !== 'confirmado') return { ok: false, status: 400, error: 'Primero confirmá el pedido.' };
-      rows = await db.query<OrderRow>(
-        'UPDATE orders SET out_at = coalesce(out_at, now()), out_by = coalesce(out_by, $2) WHERE id = $1 RETURNING *',
-        [orderId, staff.username],
-      );
+      rows = await db.transaction(async (tx) => {
+        if (!order.out_at) {
+          const packed = corrected ?? computePackaging(order.items === null ? null : jsonColumn(order.items));
+          if (packed) await setOrderPacked(tx, orderId, packed, staff.username, `Pedido #${order.number}`);
+        }
+        return tx.query<OrderRow>(
+          'UPDATE orders SET out_at = coalesce(out_at, now()), out_by = coalesce(out_by, $2) WHERE id = $1 RETURNING *',
+          [orderId, staff.username],
+        );
+      });
       break;
     }
     case 'volver-a-cocina':
-      rows = await db.query<OrderRow>('UPDATE orders SET out_at = NULL, out_by = NULL WHERE id = $1 RETURNING *', [orderId]);
+      rows = await db.transaction(async (tx) => {
+        await setOrderPacked(tx, orderId, null, staff.username, 'Volvió a cocina');
+        return tx.query<OrderRow>('UPDATE orders SET out_at = NULL, out_by = NULL WHERE id = $1 RETURNING *', [orderId]);
+      });
       break;
+    case 'empaque': {
+      const packed = readPackaging(body.packed);
+      if (!packed) return { ok: false, status: 400, error: 'El empaque no es válido.' };
+      const [order] = await db.query<OrderRow>('SELECT out_at, number FROM orders WHERE id = $1', [orderId]);
+      if (!order) return { ok: false, status: 404, error: 'No existe ese pedido.' };
+      if (!order.out_at) return { ok: false, status: 400, error: 'El empaque se corrige cuando el pedido ya salió.' };
+      rows = await db.transaction(async (tx) => {
+        await setOrderPacked(tx, orderId, packed, staff.username, `Empaque corregido #${order.number}`);
+        return tx.query<OrderRow>('SELECT * FROM orders WHERE id = $1', [orderId]);
+      });
+      break;
+    }
     default:
       return { ok: false, status: 400, error: 'Acción inválida.' };
   }

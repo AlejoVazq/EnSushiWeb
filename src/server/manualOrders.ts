@@ -14,6 +14,7 @@ import { cartTotal, lineMenuItems } from '@/lib/cartItems';
 import { formatUnits } from '@/lib/cartLine';
 import { createOrder, NOTES_MAX_LENGTH, validateCheckout, type CheckoutForm } from '@/lib/checkout';
 import { lookUpCode } from '@/lib/discounts';
+import { computePackaging } from '@/lib/packaging';
 import { normalizePhone } from '@/lib/phone';
 import { getScheduleStatus } from '@/lib/schedule';
 import type { DiscountCode, OrderDetails, Product } from '@/types';
@@ -33,6 +34,7 @@ import { getDb } from './db';
 import { checkServerCode } from './discounts';
 import { getLiveMenu } from './liveMenu';
 import { locateLater } from './places';
+import { setOrderPacked } from './stock';
 import {
   insertOrder,
   MAX_CASH,
@@ -334,6 +336,11 @@ const saveEdit = async (
     ],
   );
   if (row?.delivery_method === 'delivery') locateLater(row.address);
+  // Already out of the kitchen: the stock follows the new packaging (what it took goes back, the new one leaves)
+  if (row && row.packed !== null) {
+    const packaging = computePackaging(priced.items) ?? [];
+    await db.transaction((tx) => setOrderPacked(tx, row.id, packaging, null, `Pedido #${row.number} editado`));
+  }
   if (!row || row.phone === previousPhone) return row ?? null;
   return { ...row, client_id: await attachOrder(row.id, row.phone, row.customer_id, row.customer_name) };
 };
