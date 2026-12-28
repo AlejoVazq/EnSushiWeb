@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { StaffCashDay, StaffMenu, StaffOrder } from '../../../src/types/pedidos';
+import type { StaffCashDay, StaffMenu, StaffOrder, StaffRole, StaffSession } from '../../../src/types/pedidos';
 import type { Settings } from '../shared/bridge';
 import { comandaHtml, formatPrice, formatTime } from '../shared/textos';
 import { formatDay, today } from '../shared/ventas';
@@ -55,14 +55,15 @@ const dayLabel = (day: string): string =>
 
 type Panel = 'pedidos' | 'cocina' | 'nuevo' | 'caja' | 'menu' | 'codigos' | 'ventas' | 'clientes' | 'ajustes';
 
-const NAV: readonly { panel: Panel; label: string; icon: IconName }[] = [
+/** `adminOnly`: only the admin's user sees it (the kitchen doesn't see the day's sales) */
+const NAV: readonly { panel: Panel; label: string; icon: IconName; adminOnly?: true }[] = [
   { panel: 'pedidos', label: 'Pedidos', icon: 'inbox' },
   { panel: 'cocina', label: 'En cocina', icon: 'pot' },
   { panel: 'nuevo', label: 'Nuevo pedido', icon: 'plus' },
   { panel: 'caja', label: 'Caja', icon: 'cash' },
   { panel: 'menu', label: 'Menú de hoy', icon: 'utensils' },
   { panel: 'codigos', label: 'Códigos', icon: 'tag' },
-  { panel: 'ventas', label: 'Ventas', icon: 'chart' },
+  { panel: 'ventas', label: 'Ventas', icon: 'chart', adminOnly: true },
   { panel: 'clientes', label: 'Clientes', icon: 'users' },
   { panel: 'ajustes', label: 'Ajustes', icon: 'sliders' },
 ];
@@ -97,6 +98,8 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [connection, setConnection] = useState<string | null>(null);
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
   const [gone, setGone] = useState<GoneOrders>(loadGone);
+  // Who is logged in: null until the server answers (meanwhile nothing admin-only shows)
+  const [role, setRole] = useState<StaffRole | null>(null);
   // Drivers used lately, for the order's Delivery block to suggest
   const [usualDrivers, setUsualDrivers] = useState<string[]>([]);
   // Orders already seen, so only really new ones beep (null until the first load: those don't beep)
@@ -132,6 +135,14 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
       );
     }
     seen.current = new Set(list.map((order) => order.id));
+  }, [onLoggedOut]);
+
+  useEffect(() => {
+    void (async () => {
+      const response = await window.ensushi.api('GET', '/api/local/sesion');
+      if (response.status === 401) onLoggedOut();
+      else if (response.status === 200) setRole((response.data as StaffSession).role);
+    })();
   }, [onLoggedOut]);
 
   useEffect(() => {
@@ -295,7 +306,9 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
     [...orders, ...(pastOrders ?? [])].find((order) => order.id === editingId && order.status !== 'rechazado') ?? null;
   const showEditor = panel === 'pedidos' && editorShown && editing !== null;
   const shownConfirmed = shown.filter((order) => order.status === 'confirmado');
-  const confirmedTotal = shownConfirmed.reduce((sum, order) => sum + order.total, 0);
+  // The day's sales only for the admin: the kitchen sees how many, not how much
+  const confirmedTotal = role === 'admin' ? ` · ${formatPrice(shownConfirmed.reduce((sum, order) => sum + order.total, 0))}` : '';
+  const nav = NAV.filter((item) => !item.adminOnly || role === 'admin');
   // Tonight's drivers first, then the usual ones
   const drivers = [...new Set([...orders.flatMap((order) => (order.driver ? [order.driver] : [])), ...usualDrivers])];
   // The list re-renders with every poll (5 s), enough to keep "hace N min" current
@@ -378,7 +391,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
       <aside className="rail">
         <img className="logo" src="logo.png" alt="EnSushi" />
         <nav aria-label="Secciones">
-          {NAV.map((item) => (
+          {nav.map((item) => (
             <div key={item.panel} style={{ display: 'contents' }}>
               {item.panel === 'caja' && <div className="sep" />}
               <button className="nav" aria-current={panel === item.panel ? 'page' : undefined} onClick={() => {
@@ -498,10 +511,10 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                   </div>
                   <span className="today num">
                     {pastDay
-                      ? `${dayLabel(pastDay)}: ${shownConfirmed.length} ${shownConfirmed.length === 1 ? 'confirmado' : 'confirmados'} · ${formatPrice(confirmedTotal)}`
+                      ? `${dayLabel(pastDay)}: ${shownConfirmed.length} ${shownConfirmed.length === 1 ? 'confirmado' : 'confirmados'}${confirmedTotal}`
                       : shownConfirmed.length === 0
                         ? 'Hoy todavía no hay confirmados'
-                        : `Hoy: ${shownConfirmed.length} ${shownConfirmed.length === 1 ? 'confirmado' : 'confirmados'} · ${formatPrice(confirmedTotal)}`}
+                        : `Hoy: ${shownConfirmed.length} ${shownConfirmed.length === 1 ? 'confirmado' : 'confirmados'}${confirmedTotal}`}
                   </span>
                 </header>
                 {pastDay && pending.length > 0 && (
@@ -581,7 +594,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
           </div>
           {panel === 'menu' && <MenuToday menu={menu} loadError={menuError} onChange={setMenu} />}
           {panel === 'codigos' && <DiscountCodes />}
-          {panel === 'ventas' && <Sales />}
+          {panel === 'ventas' && role === 'admin' && <Sales />}
           {panel === 'clientes' && <Clients openId={clientId} onOpen={setClientId} />}
           {panel === 'ajustes' && <SettingsPanel settings={settings} onSaved={onSettingsSaved} />}
         </div>
