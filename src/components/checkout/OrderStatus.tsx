@@ -30,8 +30,12 @@ export function OrderStatus() {
       const next = await getOrder(id);
       if (!active) return;
       setResult(next);
-      // Keep asking while it's waiting (or the connection failed); stop once the shop answered
-      if (!next.ok || next.data.status === 'nuevo') timer = window.setTimeout(load, POLL_MS);
+      // Keep asking while it's waiting (or the connection failed), and a confirmed pickup until it's ready
+      const waiting =
+        !next.ok ||
+        next.data.status === 'nuevo' ||
+        (next.data.status === 'confirmado' && next.data.deliveryMethod === 'pickup' && !next.data.readyAt);
+      if (waiting) timer = window.setTimeout(load, POLL_MS);
     };
     void load();
     return () => {
@@ -81,7 +85,15 @@ export function OrderStatus() {
         </>
       )}
 
-      {order?.status === 'confirmado' && (
+      {order?.status === 'confirmado' && order.readyAt && (
+        <>
+          <h1 className="font-title text-2xl text-balance">¡Tu pedido #{order.number} está listo!</h1>
+          <p className="text-lg">Podés pasar a buscarlo por {BUSINESS.pickup.address}.</p>
+          <p className="text-washi-muted">Total: {formatPrice(order.total)}.</p>
+        </>
+      )}
+
+      {order?.status === 'confirmado' && !order.readyAt && (
         <>
           <h1 className="font-title text-2xl text-balance">¡Pedido #{order.number} confirmado!</h1>
           <p className="text-lg">

@@ -95,6 +95,14 @@ export interface StaffOrder {
   driverFloat: number | null;
   /** Deliveries: what the driver handed in when back (change + what they collected); null = not back yet */
   driverReturned: number | null;
+  /** ISO date: it left the kitchen (a delivery) or is ready to pick up ("Salió" / "Listo"); null = still cooking */
+  outAt: string | null;
+  /** The app user who marked it */
+  outBy: string | null;
+  /** ISO date: someone checked the payment came in (the transfer, the cash at the counter or from the driver) */
+  paymentVerifiedAt: string | null;
+  /** The app user who checked it */
+  paymentVerifiedBy: string | null;
   /** The saved client this order belongs to (found by its phone), null if none */
   clientId: string | null;
   clientName: string | null;
@@ -138,6 +146,8 @@ export interface CustomerOrder {
   rejectReason: string | null;
   deliveryMethod: 'pickup' | 'delivery';
   total: number;
+  /** Pickups: ISO date when it was ready to pick up; null until then (and for deliveries) */
+  readyAt: string | null;
 }
 
 /** PATCH /api/local/pedidos/[id] */
@@ -150,6 +160,9 @@ export type StaffOrderAction =
   /** The shop's PC takes a waiting print (only one PC gets it: 409 if another already did) */
   | { action: 'tomar-impresion' }
   | { action: 'cobro'; cashAmount: number }
+  /** Out of the kitchen: "Salió" (deliveries) / "Listo" (pickups); undone with 'volver-a-cocina' */
+  | { action: 'salio' }
+  | { action: 'volver-a-cocina' }
   /** Deliveries: driver '' clears the three */
   | { action: 'delivery'; driver: string; driverFloat: number | null; driverReturned: number | null };
 

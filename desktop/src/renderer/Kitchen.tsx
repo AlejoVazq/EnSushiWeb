@@ -5,35 +5,6 @@ import { formatTime } from '../shared/textos';
 
 import { Icon } from './ui';
 
-// ─── "Salió": kept on this PC only (one PC in the shop; the server doesn't need to know) ─────────────────────
-
-const GONE_KEY = 'ensushi-salieron';
-const GONE_KEEP_MS = 24 * 60 * 60_000;
-
-/** Order id → when it went out (ISO) */
-export type GoneOrders = Record<string, string>;
-
-export const loadGone = (): GoneOrders => {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(GONE_KEY) ?? '{}');
-    if (typeof raw !== 'object' || raw === null) return {};
-    const cutoff = Date.now() - GONE_KEEP_MS;
-    return Object.fromEntries(
-      Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && new Date(entry[1]).getTime() > cutoff),
-    );
-  } catch {
-    return {};
-  }
-};
-
-export const saveGone = (gone: GoneOrders) => {
-  try {
-    localStorage.setItem(GONE_KEY, JSON.stringify(gone));
-  } catch {
-    // Not saved: it only lasts until the app closes
-  }
-};
-
 /** Minutes from now to "21:40" (negative when it's past), around midnight too */
 export const minutesUntil = (eta: string, now: Date): number => {
   const [hours = 0, minutes = 0] = eta.split(':').map(Number);
@@ -51,16 +22,24 @@ const describeUntil = (diff: number): string => {
 
 interface KitchenProps {
   orders: StaffOrder[];
-  gone: GoneOrders;
-  onGone: (id: string) => void;
-  onBack: (id: string) => void;
+  /** "Salió" (delivery) / "Listo" (pickup: it also tells the customer); saved on the server */
+  onGone: (order: StaffOrder) => Promise<string | null>;
+  onBack: (order: StaffOrder) => Promise<string | null>;
   onOpen: (id: string) => void;
 }
 
-/** Confirmed orders by the time they go out, with how long is left; "Salió" takes them off the board */
-export function Kitchen({ orders, gone, onGone, onBack, onOpen }: KitchenProps) {
+/** Confirmed orders by the time they go out, with how long is left; "Salió" / "Listo" takes them off the board */
+export function Kitchen({ orders, onGone, onBack, onOpen }: KitchenProps) {
   const [now, setNow] = useState(() => new Date());
   const [showGone, setShowGone] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const run = async (order: StaffOrder, action: (order: StaffOrder) => Promise<string | null>) => {
+    setBusyId(order.id);
+    setActionError(await action(order));
+    setBusyId(null);
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 15_000);
@@ -69,18 +48,19 @@ export function Kitchen({ orders, gone, onGone, onBack, onOpen }: KitchenProps) 
 
   const confirmed = orders.filter((order) => order.status === 'confirmado' && order.eta);
   const byTime = (a: StaffOrder, b: StaffOrder) => minutesUntil(a.eta ?? '', now) - minutesUntil(b.eta ?? '', now);
-  const pending = confirmed.filter((order) => !gone[order.id]).sort(byTime);
-  const done = confirmed.filter((order) => gone[order.id]).sort(byTime);
+  const pending = confirmed.filter((order) => !order.outAt).sort(byTime);
+  const done = confirmed.filter((order) => order.outAt).sort(byTime);
 
   const row = (order: StaffOrder, isGone: boolean) => {
     const diff = minutesUntil(order.eta ?? '', now);
     const late = !isGone && diff < 0;
-    const goneAt = gone[order.id];
+    const goneAt = order.outAt;
+    const pickup = order.deliveryMethod === 'pickup';
     return (
       <div key={order.id} className={`krow${late ? ' late' : ''}${isGone ? ' gone' : ''}`}>
         <div className="t">
           {order.eta}
-          <small className="num">{isGone && goneAt ? `salió ${formatTime(goneAt)}` : describeUntil(diff)}</small>
+          <small className="num">{isGone && goneAt ? `${pickup ? 'listo' : 'salió'} ${formatTime(goneAt)}` : describeUntil(diff)}</small>
         </div>
         <div className="items">
           {order.lines.map((line, index) => (
@@ -106,14 +86,19 @@ export function Kitchen({ orders, gone, onGone, onBack, onOpen }: KitchenProps) 
           </span>
         </button>
         {isGone ? (
-          <button className="btn" onClick={() => onBack(order.id)}>
+          <button className="btn" disabled={busyId === order.id} onClick={() => void run(order, onBack)}>
             <Icon name="undo" size="sm" />
             Volver
           </button>
         ) : (
-          <button className="btn" onClick={() => onGone(order.id)}>
+          <button
+            className="btn"
+            disabled={busyId === order.id}
+            title={pickup ? 'Le avisa al cliente por WhatsApp que ya puede pasar' : undefined}
+            onClick={() => void run(order, onGone)}
+          >
             <Icon name="check" size="sm" />
-            Salió
+            {pickup ? 'Listo' : 'Salió'}
           </button>
         )}
       </div>
@@ -132,6 +117,12 @@ export function Kitchen({ orders, gone, onGone, onBack, onOpen }: KitchenProps) 
         </span>
       </div>
 
+      {actionError && (
+        <p className="error" role="alert">
+          {actionError}
+        </p>
+      )}
+
       {pending.length > 0 ? (
         <div className="k-list">{pending.map((order) => row(order, false))}</div>
       ) : (
@@ -141,7 +132,7 @@ export function Kitchen({ orders, gone, onGone, onBack, onOpen }: KitchenProps) 
       {done.length > 0 && (
         <div className="inline">
           <span className="muted small">
-            {done.length === 1 ? 'Ya salió 1 hoy' : `Ya salieron ${done.length} hoy`}
+            {done.length === 1 ? 'Ya salió o está listo 1' : `Ya salieron o están listos ${done.length}`}
           </span>
           <button className="btn sm" onClick={() => setShowGone((value) => !value)}>
             {showGone ? 'Ocultar' : 'Ver'}

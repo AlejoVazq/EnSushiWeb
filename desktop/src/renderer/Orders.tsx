@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { StaffCashDay, StaffMenu, StaffOrder, StaffRole, StaffSession } from '../../../src/types/pedidos';
 import type { Settings } from '../shared/bridge';
-import { comandaHtml, formatPrice, formatTime } from '../shared/textos';
+import { comandaHtml, formatPrice, formatTime, readyMessage } from '../shared/textos';
 import { formatDay, today } from '../shared/ventas';
 
 import { Cash } from './Cash';
 import { Clients } from './Clients';
 import { DiscountCodes } from './DiscountCodes';
-import { Kitchen, loadGone, saveGone, type GoneOrders } from './Kitchen';
+import { Kitchen } from './Kitchen';
 import { MenuToday, changeMenu } from './MenuToday';
 import { NewOrder } from './NewOrder';
 import { isLate, LATE_AFTER_MS, OrderDetail, waitingFor } from './OrderDetail';
@@ -97,7 +97,6 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [menuError, setMenuError] = useState<string | null>(null);
   const [connection, setConnection] = useState<string | null>(null);
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
-  const [gone, setGone] = useState<GoneOrders>(loadGone);
   // Who is logged in: null until the server answers (meanwhile nothing admin-only shows)
   const [role, setRole] = useState<StaffRole | null>(null);
   // Drivers used lately, for the order's Delivery block to suggest
@@ -213,12 +212,6 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
     return () => window.clearInterval(timer);
   }, []);
 
-  const updateGone = (change: (prev: GoneOrders) => GoneOrders) =>
-    setGone((prev) => {
-      const next = change(prev);
-      saveGone(next);
-      return next;
-    });
 
   const resumeOrders = async () => {
     const result = await changeMenu({ ordersPaused: false });
@@ -231,6 +224,21 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
     setOrders((prev) => prev.map((order) => (order.id === updated.id ? updated : order)));
     setPastOrders((prev) => prev && prev.map((order) => (order.id === updated.id ? updated : order)));
   }, []);
+
+  /** "Salió" / "Listo" and its undo, on the server so every PC sees it; a pickup also tells the customer. The error, or null */
+  const markOut = async (order: StaffOrder, out: boolean): Promise<string | null> => {
+    const response = await window.ensushi.api('PATCH', `/api/local/pedidos/${order.id}`, {
+      action: out ? 'salio' : 'volver-a-cocina',
+    });
+    if (response.status === 401) {
+      onLoggedOut();
+      return null;
+    }
+    if (response.status !== 200) return errorText(response.data);
+    replaceOrder(response.data as StaffOrder);
+    if (out && order.deliveryMethod === 'pickup') await window.ensushi.openWhatsApp(order.phone, readyMessage(order, settings));
+    return null;
+  };
 
   // The shop's PC (prints here, printer chosen) prints the comandas sent from other PCs as the list brings them
   const { printMode, printerName, paperWidth } = settings;
@@ -293,7 +301,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
 
   const pending = orders.filter((order) => order.status === 'nuevo');
   const confirmed = orders.filter((order) => order.status === 'confirmado');
-  const inKitchen = confirmed.filter((order) => !gone[order.id]).length;
+  const inKitchen = confirmed.filter((order) => !order.outAt).length;
   // What the list shows: today's, or the day picked to look back
   const shown = pastDay ? (pastOrders ?? []) : orders;
   const shownPending = shown.filter((order) => order.status === 'nuevo');
@@ -340,7 +348,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   });
 
   const listItem = (order: StaffOrder) => {
-    const goneAt = gone[order.id];
+    const goneAt = order.outAt;
     return (
       <button
         key={order.id}
@@ -359,7 +367,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
         ) : order.status === 'confirmado' ? (
           <span className="tag confirmado">
             <Icon name="check" size="xs" />
-            {goneAt ? `salió ${formatTime(goneAt)}` : `sale ${order.eta ?? ''}`}
+            {goneAt ? `${order.deliveryMethod === 'pickup' ? 'listo' : 'salió'} ${formatTime(goneAt)}` : `sale ${order.eta ?? ''}`}
           </span>
         ) : (
           <span className="tag rechazado">rechazado</span>
@@ -578,14 +586,8 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
           {panel === 'cocina' && (
             <Kitchen
               orders={orders}
-              gone={gone}
-              onGone={(id) => updateGone((prev) => ({ ...prev, [id]: new Date().toISOString() }))}
-              onBack={(id) =>
-                updateGone((prev) => {
-                  const { [id]: _removed, ...rest } = prev;
-                  return rest;
-                })
-              }
+              onGone={(order) => markOut(order, true)}
+              onBack={(order) => markOut(order, false)}
               onOpen={openOrder}
             />
           )}

@@ -12,6 +12,7 @@ import type { CartItem, DiscountCode, OrderDetails } from '@/types';
 import type { CustomerOrder, ManualOrderLine, OrderLineSnapshot, OrderStatus, StaffOrder } from '@/types/pedidos';
 
 import { attachOrder } from './clients';
+import type { StaffUser } from './auth';
 import { getDb } from './db';
 import { checkServerCode } from './discounts';
 import { requestDate } from './http';
@@ -279,6 +280,10 @@ export interface OrderRow {
   driver: string | null;
   driver_float: number | null;
   driver_returned: number | null;
+  out_at: Date | string | null;
+  out_by: string | null;
+  payment_verified_at: Date | string | null;
+  payment_verified_by: string | null;
   guest: boolean;
   adjustment: number;
   discount_code: string | null;
@@ -324,6 +329,10 @@ export const toStaffOrder = (row: OrderRow): StaffOrder => ({
   driver: row.driver,
   driverFloat: row.driver_float,
   driverReturned: row.driver_returned,
+  outAt: row.out_at ? iso(row.out_at) : null,
+  outBy: row.out_by,
+  paymentVerifiedAt: row.payment_verified_at ? iso(row.payment_verified_at) : null,
+  paymentVerifiedBy: row.payment_verified_by,
   clientId: row.client_id ?? null,
   clientName: row.client_name ?? null,
 });
@@ -421,6 +430,8 @@ export const getCustomerOrder = async (customerId: string | null, orderId: strin
     rejectReason: row.reject_reason,
     deliveryMethod: row.delivery_method,
     total: row.total,
+    // Only pickups: "it's ready, come get it"
+    readyAt: row.delivery_method === 'pickup' && row.status === 'confirmado' && row.out_at ? iso(row.out_at) : null,
   };
 };
 
@@ -442,8 +453,8 @@ export const MAX_CASH = 10_000_000;
 
 export type DecisionResult = { ok: true; order: StaffOrder } | { ok: false; status: number; error: string };
 
-/** PATCH /api/local/pedidos/[id] */
-export const applyStaffAction = async (orderId: string, body: unknown): Promise<DecisionResult> => {
+/** PATCH /api/local/pedidos/[id]; `staff` is who does it (kept for "Salió / Listo" and verified payments) */
+export const applyStaffAction = async (orderId: string, body: unknown, staff: StaffUser): Promise<DecisionResult> => {
   if (!isRecord(body)) return { ok: false, status: 400, error: 'Acción inválida.' };
   const db = await getDb();
   let rows: OrderRow[];
@@ -523,6 +534,20 @@ export const applyStaffAction = async (orderId: string, body: unknown): Promise<
       );
       break;
     }
+    case 'salio': {
+      // Left the kitchen (a delivery) or ready to pick up: every PC (and the customer's page) sees it
+      const [order] = await db.query<OrderRow>('SELECT status FROM orders WHERE id = $1', [orderId]);
+      if (!order) return { ok: false, status: 404, error: 'No existe ese pedido.' };
+      if (order.status !== 'confirmado') return { ok: false, status: 400, error: 'Primero confirmá el pedido.' };
+      rows = await db.query<OrderRow>(
+        'UPDATE orders SET out_at = coalesce(out_at, now()), out_by = coalesce(out_by, $2) WHERE id = $1 RETURNING *',
+        [orderId, staff.username],
+      );
+      break;
+    }
+    case 'volver-a-cocina':
+      rows = await db.query<OrderRow>('UPDATE orders SET out_at = NULL, out_by = NULL WHERE id = $1 RETURNING *', [orderId]);
+      break;
     default:
       return { ok: false, status: 400, error: 'Acción inválida.' };
   }

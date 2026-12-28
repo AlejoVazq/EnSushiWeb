@@ -75,6 +75,12 @@ export const confirmMessage = (order: StaffOrder, eta: string, settings: Setting
     '¡Gracias!',
   ].join('\n');
 
+/** "Listo" on a pickup: it can be picked up now */
+export const readyMessage = (order: StaffOrder, settings: Settings): string =>
+  `¡Hola ${firstName(order.customerName)}! Tu pedido #${order.number} de ${SHOP_NAME} ya está listo.${
+    settings.pickupAddress ? ` Podés pasar a buscarlo por ${settings.pickupAddress}.` : ' Ya podés pasar a buscarlo.'
+  }`;
+
 export const rejectMessage = (order: StaffOrder, reason: string): string =>
   `¡Hola ${firstName(order.customerName)}! Lamentablemente no podemos tomar tu pedido #${order.number} de ${SHOP_NAME}: ${reason.trim()}. Disculpá las molestias.`;
 

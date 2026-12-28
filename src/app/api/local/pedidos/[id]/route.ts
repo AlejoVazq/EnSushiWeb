@@ -1,13 +1,17 @@
-import { currentStaff, error, json, ordersByAppEnabled, readJson } from '@/server/http';
+import { currentStaff, currentStaffUser, error, json, ordersByAppEnabled, readJson } from '@/server/http';
 import { updateManualOrder } from '@/server/manualOrders';
 import { applyStaffAction, deleteOrder } from '@/server/orders';
 import { checkSalesPin } from '@/server/salesPin';
 
-/** PATCH /api/local/pedidos/[id]: confirm with a time, reject with a reason, mark as printed, or split a mixed payment */
+/**
+ * PATCH /api/local/pedidos/[id]: confirm with a time, reject with a reason, mark as printed, split a mixed payment,
+ * mark it out of the kitchen, verify its payment…
+ */
 export async function PATCH(request: Request, { params }: RouteContext<'/api/local/pedidos/[id]'>) {
   if (!ordersByAppEnabled()) return error('No disponible.', 404);
-  if (!(await currentStaff(request))) return error('Sesión vencida.', 401);
-  const result = await applyStaffAction((await params).id, await readJson(request));
+  const staff = await currentStaffUser(request);
+  if (!staff) return error('Sesión vencida.', 401);
+  const result = await applyStaffAction((await params).id, await readJson(request), staff);
   return result.ok ? json(result.order) : error(result.error, result.status);
 }
 
