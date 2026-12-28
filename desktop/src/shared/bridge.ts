@@ -64,6 +64,8 @@ export interface EnsushiBridge {
   notifyNewOrders(title: string, body: string): Promise<void>;
   /** Opens WhatsApp (wa.me) with the message for the customer */
   openWhatsApp(phone: string, message: string): Promise<void>;
+  /** Opens a Google Maps link in the browser (only https://www.google.com/maps…) */
+  openLink(url: string): Promise<void>;
   /** The installed version, e.g. "0.2.0" */
   getVersion(): Promise<string>;
   /** Called once a new version finished downloading (it installs when the app closes, or with installUpdate) */

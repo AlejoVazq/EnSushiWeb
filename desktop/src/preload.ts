@@ -16,6 +16,7 @@ const bridge: EnsushiBridge = {
   openLastExport: () => ipcRenderer.invoke('sales:open'),
   notifyNewOrders: (title, body) => ipcRenderer.invoke('orders:notify', title, body),
   openWhatsApp: (phone, message) => ipcRenderer.invoke('whatsapp:open', phone, message),
+  openLink: (url) => ipcRenderer.invoke('link:open', url),
   getVersion: () => ipcRenderer.invoke('app:version'),
   onUpdateReady: (callback) => {
     ipcRenderer.on('update:ready', (_event, version: string) => callback(version));

@@ -32,6 +32,7 @@ import { attachOrder } from './clients';
 import { getDb } from './db';
 import { checkServerCode } from './discounts';
 import { getLiveMenu } from './liveMenu';
+import { locateLater } from './places';
 import {
   insertOrder,
   MAX_CASH,
@@ -332,6 +333,7 @@ const saveEdit = async (
       eta,
     ],
   );
+  if (row?.delivery_method === 'delivery') locateLater(row.address);
   if (!row || row.phone === previousPhone) return row ?? null;
   return { ...row, client_id: await attachOrder(row.id, row.phone, row.customer_id, row.customer_name) };
 };

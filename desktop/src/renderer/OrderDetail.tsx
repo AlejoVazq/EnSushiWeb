@@ -18,6 +18,7 @@ import {
 import { DeleteOrder } from './DeleteOrder';
 import { DeliveryBlock, DriversList } from './Delivery';
 import { PaymentBlock } from './PaymentCheck';
+import { PlaceBlock } from './Place';
 import { errorOf, Icon, isTyping, Kbd } from './ui';
 
 const QUICK_MINUTES = [15, 30, 45, 60] as const;
@@ -388,6 +389,8 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, 
         )}
 
         {order.status === 'confirmado' && <PaymentBlock order={order} onSaved={onUpdated} />}
+
+        {order.deliveryMethod === 'delivery' && order.status !== 'rechazado' && <PlaceBlock order={order} onUpdated={onUpdated} />}
 
         {order.deliveryMethod === 'delivery' && order.status === 'confirmado' && (
           <>

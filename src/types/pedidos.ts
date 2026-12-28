@@ -103,10 +103,29 @@ export interface StaffOrder {
   paymentVerifiedAt: string | null;
   /** The app user who checked it */
   paymentVerifiedBy: string | null;
+  /** Deliveries: where the address is on the map (null for pickups) */
+  place: StaffPlace | null;
   /** The saved client this order belongs to (found by its phone), null if none */
   clientId: string | null;
   clientName: string | null;
 }
+
+/**
+ * Where a delivery address is: 'aproximada' (OpenStreetMap found it, maybe only the block), 'confirmada' (the shop
+ * pasted the exact spot from Google Maps), 'no-encontrada', or 'sin-buscar' (not searched yet)
+ */
+export interface StaffPlace {
+  status: 'aproximada' | 'confirmada' | 'no-encontrada' | 'sin-buscar';
+  lat: number | null;
+  lng: number | null;
+  /** Who confirmed it, when confirmed */
+  confirmedBy: string | null;
+  /** Google Maps on the point, or searching the address when there's none */
+  mapsUrl: string;
+}
+
+/** POST /api/local/lugares: search an address again, or confirm it with what was pasted from Google Maps */
+export type PlaceAction = { address: string; action: 'buscar' } | { address: string; action: 'confirmar'; input: string };
 
 /** A customer saved by the shop: name and phone; the email is their site account's, if they have one */
 export interface ClientSummary {

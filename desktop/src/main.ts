@@ -246,6 +246,13 @@ ipcMain.handle('whatsapp:open', async (_event, phone: string, message: string) =
   await shell.openExternal(url);
 });
 
+/** Only Google Maps: the renderer never opens anything else outside the app */
+const MAPS_LINK = /^https:\/\/www\.google\.com\/maps\//;
+
+ipcMain.handle('link:open', async (_event, url: string) => {
+  if (typeof url === 'string' && MAPS_LINK.test(url)) await shell.openExternal(url);
+});
+
 // ─── Updates ────────────────────────────────────────────────────────────────
 
 /** Where the installer and its latest.yml live, on the same server as the web (see docs/app-pedidos.md) */

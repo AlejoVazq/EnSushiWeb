@@ -122,6 +122,11 @@ const bridge: EnsushiBridge = {
     if (tab) tab.opener = null;
     else window.location.href = url;
   },
+  openLink: async (url) => {
+    if (!/^https:\/\/www\.google\.com\/maps\//.test(url)) return;
+    const tab = window.open(url, '_blank');
+    if (tab) tab.opener = null;
+  },
   getVersion: async () => __APP_VERSION__,
   onUpdateReady: () => undefined,
   installUpdate: async () => window.location.reload(),

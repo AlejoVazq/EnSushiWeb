@@ -89,6 +89,14 @@ export const loyaltyMessage = (name: string, percent: number, section: DiscountS
   ].join('\n');
 };
 
+/** "¿Es esta la dirección?": a separate message, so the driver gets the exact spot */
+export const addressCheckMessage = (order: StaffOrder, mapsUrl: string): string =>
+  [
+    `¡Hola ${firstName(order.customerName)}! Para que el delivery llegue sin vueltas: ¿tu dirección (${order.address ?? ''}) es acá?`,
+    mapsUrl,
+    'Si no es, mandanos tu ubicación por acá. ¡Gracias!',
+  ].join('\n');
+
 /** "Listo" on a pickup: it can be picked up now */
 export const readyMessage = (order: StaffOrder, settings: Settings): string =>
   `¡Hola ${firstName(order.customerName)}! Tu pedido #${order.number} de ${SHOP_NAME} ya está listo.${

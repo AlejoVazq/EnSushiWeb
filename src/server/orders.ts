@@ -18,6 +18,7 @@ import { getDb } from './db';
 import { checkServerCode } from './discounts';
 import { requestDate } from './http';
 import { getLiveMenu } from './liveMenu';
+import { locateLater, placesFor } from './places';
 
 /** A customer (or a guest's phone) can't have more than this many orders waiting for the shop's answer */
 const MAX_PENDING_PER_CUSTOMER = 3;
@@ -147,6 +148,7 @@ export const insertOrder = async (
     ],
   );
   if (!row) throw new Error('El pedido no se guardó.');
+  if (row.delivery_method === 'delivery') locateLater(row.address);
   // The order is already saved: a failure linking its client must not turn it into an error (the customer would send
   // it again); saving the client later links it
   try {
@@ -334,6 +336,7 @@ export const toStaffOrder = (row: OrderRow): StaffOrder => ({
   outBy: row.out_by,
   paymentVerifiedAt: row.payment_verified_at ? iso(row.payment_verified_at) : null,
   paymentVerifiedBy: row.payment_verified_by,
+  place: null,
   clientId: row.client_id ?? null,
   clientName: row.client_name ?? null,
 });
@@ -347,7 +350,11 @@ export const withClients = async (rows: readonly OrderRow[]): Promise<StaffOrder
     const found = await db.query<{ id: string; name: string }>('SELECT id, name FROM clients WHERE id = ANY($1)', [ids]);
     for (const client of found) names.set(client.id, client.name);
   }
-  return rows.map((row) => toStaffOrder({ ...row, client_name: row.client_id ? (names.get(row.client_id) ?? null) : null }));
+  const places = await placesFor(rows.flatMap((row) => (row.delivery_method === 'delivery' && row.address ? [row.address] : [])));
+  return rows.map((row) => ({
+    ...toStaffOrder({ ...row, client_name: row.client_id ? (names.get(row.client_id) ?? null) : null }),
+    place: row.delivery_method === 'delivery' && row.address ? (places.get(row.address) ?? null) : null,
+  }));
 };
 
 export const withClient = async (row: OrderRow): Promise<StaffOrder> => {

@@ -35,7 +35,8 @@ export default function PrivacidadPage() {
           <strong>Tu nombre y tu celular</strong>, para saber de quién es el pedido y escribirte por WhatsApp.
         </li>
         <li>
-          <strong>Tu dirección</strong>, solo si elegís envío a domicilio.
+          <strong>Tu dirección</strong>, solo si elegís envío a domicilio, y su ubicación en el mapa para que el delivery
+          llegue sin vueltas.
         </li>
         <li>
           <strong>Tu pedido</strong>: lo que elegiste, el total, la forma de pago y de entrega, las observaciones que
@@ -52,9 +53,13 @@ export default function PrivacidadPage() {
           envío) y dejarte usar códigos de descuento.
         </li>
         <li>Llevar las cuentas del local (ventas del día y de cada mes).</li>
+        <li>
+          Si ya pediste varias veces y hace un tiempo que no pedís, escribirte por WhatsApp con un código de descuento.
+          Si no querés recibirlo, decinos y no te escribimos más.
+        </li>
         <li>Confirmar que el correo de tu cuenta es tuyo: por eso te mandamos un código.</li>
       </ul>
-      <p>No usamos tus datos para publicidad, no los vendemos y no los compartimos con nadie para otros fines.</p>
+      <p>No vendemos tus datos ni los compartimos con nadie para otros fines.</p>
 
       <h2>Con quién trabajamos</h2>
       <p>Para que la web funcione usamos estos servicios, que solo tratan los datos para eso:</p>
@@ -70,6 +75,10 @@ export default function PrivacidadPage() {
         </li>
         <li>
           <strong>WhatsApp</strong>: el local te escribe a tu celular para confirmar el pedido.
+        </li>
+        <li>
+          <strong>OpenStreetMap</strong>: ubica en el mapa la dirección de los envíos (solo recibe la dirección, sin tu
+          nombre ni tu celular).
         </li>
       </ul>
       <p>Algunos de estos servicios pueden guardar información fuera de la Argentina.</p>
