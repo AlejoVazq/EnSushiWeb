@@ -1,18 +1,15 @@
 import { formatMeters, nowMinutesOf, planTrips, streetMeters, suggestTrip, type Distance, type Point, type RouteStop, type Trip, type TripSuggestion } from '../../../src/lib/routes';
 import type { Streets } from '../../../src/lib/streets';
+import { colorOfTrip, colorTrips } from '../../../src/lib/tripColors';
 import type { StaffMap, StaffOrder } from '../../../src/types/pedidos';
 import { shopDay, today } from '../shared/ventas';
 
 import type { MapRoute } from './MapView';
 
-/** Trip colors on the map: none of them is a status color (grafito, gray, turquoise) */
-const TRIP_COLORS = ['#cc1222', '#d9730d', '#7b4bb7', '#2f6fd0', '#c2185b', '#6b8e23'] as const;
-
 /** A door farther than this from its street gets a dashed line to it */
 const DOOR_GAP_M = 30;
 
-/** A trip's color comes from its first order's number, so it doesn't change when another trip appears */
-export const tripColor = (trip: Trip): string => TRIP_COLORS[trip.number % TRIP_COLORS.length]!;
+export const tripColor = (trip: Trip): string => colorOfTrip(trip.id);
 
 /** By the real streets; estimated while they load, or for a spot outside the town's network */
 const distanceBy =
@@ -34,11 +31,13 @@ export const tripsOf = (orders: readonly StaffOrder[], map: StaffMap | null, str
   const shop = shopPoint(map);
   if (!shop) return [];
   const day = today();
-  return planTrips(
+  const trips = planTrips(
     shop,
     orders.map((order) => routeStopOf(order, day)).filter((stop): stop is RouteStop => stop !== null),
     distanceBy(streets),
   );
+  colorTrips(trips.map((trip) => trip.id));
+  return trips;
 };
 
 /** The trip a not-yet-confirmed delivery could join, or why there's none */

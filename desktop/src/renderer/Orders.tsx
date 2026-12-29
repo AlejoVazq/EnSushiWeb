@@ -298,7 +298,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
     if (response.status !== 200) return errorText(response.data);
     replaceOrder(response.data as StaffOrder);
     // Pickups: "ya está listo"; deliveries: "ya salió", with the link to follow the driver on the map
-    if (out) await window.ensushi.openWhatsApp(order.phone, order.deliveryMethod === 'pickup' ? readyMessage(order, settings) : onTheWayMessage(order, settings));
+    if (out) await window.ensushi.openWhatsApp(order.phone, order.deliveryMethod === 'pickup' ? readyMessage(order, settings) : onTheWayMessage(order));
     return null;
   };
 
