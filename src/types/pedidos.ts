@@ -254,6 +254,8 @@ export interface ClientSummary {
   /** ISO date of the last confirmed order, null if none */
   lastOrderAt: string | null;
   createdAt: string;
+  /** The address they ask the most (or the first loaded by hand) and where it is on the map; only in the Clientes list */
+  address?: { address: string; status: StaffPlace['status'] } | null;
 }
 
 export interface ClientProduct {
@@ -266,9 +268,11 @@ export interface ClientAddress {
   address: string;
   /** Deliveries to it */
   count: number;
-  /** ISO date of the last one */
+  /** ISO date of the last one (of when it was loaded, for one without deliveries) */
   lastAt: string;
   place: StaffPlace | null;
+  /** Loaded by hand on the client: it can be taken away if no delivery went there */
+  saved?: boolean;
 }
 
 /** GET /api/local/direcciones: the delivery addresses of saved clients, to place them on the map one by one */

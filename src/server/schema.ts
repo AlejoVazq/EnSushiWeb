@@ -267,4 +267,15 @@ export const MIGRATIONS: readonly string[] = [
   );
   DELETE FROM shop_settings WHERE key = 'sales_pin';
   `,
+  // 18: addresses loaded by hand on a client (one who never ordered a delivery, or a new one); the ones of their
+  // orders still come from the orders
+  `
+  CREATE TABLE client_addresses (
+    client_id text NOT NULL REFERENCES clients (id),
+    key text NOT NULL,
+    address text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (client_id, key)
+  );
+  `,
 ];

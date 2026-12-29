@@ -20,6 +20,9 @@ export const listAddressesToLocate = async (): Promise<AddressesToLocate> => {
      WHERE o.delivery_method = 'delivery' AND o.status <> 'rechazado' AND o.address IS NOT NULL
      ORDER BY o.created_at DESC`,
   );
+  const saved = await db.query<{ key: string; address: string; client_id: string; name: string }>(
+    'SELECT a.key, a.address, c.id AS client_id, c.name FROM client_addresses a JOIN clients c ON c.id = a.client_id ORDER BY a.created_at',
+  );
   // One entry per address (normalized): the newest spelling, how many deliveries and who asks for it
   const byKey = new Map<string, { address: string; count: number; clients: Map<string, string> }>();
   for (const row of rows) {
@@ -29,6 +32,12 @@ export const listAddressesToLocate = async (): Promise<AddressesToLocate> => {
     entry.count += 1;
     entry.clients.set(row.client_id, row.name);
     byKey.set(key, entry);
+  }
+  // Loaded by hand on a client (maybe one who never ordered)
+  for (const row of saved) {
+    const entry = byKey.get(row.key) ?? { address: row.address, count: 0, clients: new Map<string, string>() };
+    entry.clients.set(row.client_id, row.name);
+    byKey.set(row.key, entry);
   }
   const entries = [...byKey.values()];
   const places = await placesFor(entries.map((entry) => entry.address));
@@ -67,8 +76,22 @@ export const renameAddress = async (from: string, to: string, clientId: string |
     clientId ? [clientId] : [],
   );
   const ids = rows.filter((row) => placeKey(row.address) === fromKey).map((row) => row.id);
-  if (ids.length === 0) return { ok: false, status: 404, error: 'No hay pedidos con esa dirección.' };
-  await db.query('UPDATE orders SET address = $1 WHERE id = ANY($2)', [next, ids]);
+  // The ones loaded by hand on clients (that one's, or everyone's): same key → the new one
+  const saved = await db.query<{ client_id: string }>(
+    `SELECT client_id FROM client_addresses WHERE key = $1 ${clientId ? 'AND client_id = $2' : ''}`,
+    clientId ? [fromKey, clientId] : [fromKey],
+  );
+  if (ids.length === 0 && saved.length === 0) return { ok: false, status: 404, error: 'No hay pedidos con esa dirección.' };
+  if (ids.length > 0) await db.query('UPDATE orders SET address = $1 WHERE id = ANY($2)', [next, ids]);
+  const nextKey = placeKey(next);
+  for (const row of saved) {
+    await db.query('DELETE FROM client_addresses WHERE client_id = $1 AND key = $2', [row.client_id, fromKey]);
+    await db.query(
+      `INSERT INTO client_addresses (client_id, key, address) VALUES ($1, $2, $3)
+       ON CONFLICT (client_id, key) DO UPDATE SET address = EXCLUDED.address`,
+      [row.client_id, nextKey, next],
+    );
+  }
   let place: StaffPlace;
   try {
     place = await locate(next);

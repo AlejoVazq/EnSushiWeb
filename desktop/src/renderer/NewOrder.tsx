@@ -686,7 +686,7 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
                       {current && (
                         <>
                           {current === clientAddresses[0] ? 'La de siempre' : 'Una de las'} de {client.name} ·{' '}
-                          {current.count === 1 ? '1 envío' : `${current.count} envíos`} · {where}.
+                          {current.count === 0 ? 'cargada a mano' : current.count === 1 ? '1 envío' : `${current.count} envíos`} · {where}.
                           {current === clientAddresses[0] && ' Si hoy es otra, cambiala.'}
                         </>
                       )}

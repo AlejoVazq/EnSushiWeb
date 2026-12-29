@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
-import type { AddressesToLocate, ClientDetail, ClientSummary, OrderStatus, RecoverClient } from '../../../src/types/pedidos';
+import type { AddressesToLocate, ClientDetail, ClientSummary, OrderStatus, RecoverClient, StaffPlace } from '../../../src/types/pedidos';
 import { formatPhone, formatPrice } from '../shared/textos';
 import { formatDay, shopDay, today } from '../shared/ventas';
 
 import { LoyaltyBlock, RecoverList } from './Loyalty';
+import { MapView, type MapPin } from './MapView';
 import { AddressEditor } from './Place';
 import { errorOf, Icon } from './ui';
 
@@ -15,6 +16,14 @@ const SORTS: { sort: Sort; label: string }[] = [
   { sort: 'nombre', label: 'Nombre' },
   { sort: 'gastado', label: 'Más gastó' },
 ];
+
+/** Next to the address in the list */
+const PLACE_SHORT: Record<StaffPlace['status'], string> = {
+  confirmada: '✓',
+  aproximada: 'aproximada',
+  'no-encontrada': 'sin ubicar',
+  'sin-buscar': 'sin ubicar',
+};
 
 const STATUS_LABELS: Record<OrderStatus, string> = { nuevo: 'Sin responder', confirmado: 'Confirmado', rechazado: 'Rechazado' };
 
@@ -41,12 +50,14 @@ interface ClientsProps {
   /** A client to open, chosen from an order's detail; null = the list */
   openId: string | null;
   onOpen: (id: string | null) => void;
+  /** For the map tiles */
+  server: string;
 }
 
 /** The saved clients: how long since each one ordered, how much and what; add and edit them */
-export function Clients({ openId, onOpen }: ClientsProps) {
+export function Clients({ openId, onOpen, server }: ClientsProps) {
   const [locating, setLocating] = useState(false);
-  if (openId) return <ClientPage id={openId} onBack={() => onOpen(null)} />;
+  if (openId) return <ClientPage id={openId} server={server} onBack={() => onOpen(null)} />;
   if (locating) return <LocateAddresses onBack={() => setLocating(false)} onOpen={onOpen} />;
   return <ClientList onOpen={onOpen} onLocate={() => setLocating(true)} />;
 }
@@ -107,6 +118,7 @@ function ClientList({ onOpen, onLocate }: { onOpen: (id: string) => void; onLoca
           title="Cliente nuevo"
           submitLabel="Guardar cliente"
           initial={{ name: '', phone: '' }}
+          withAddress
           onCancel={() => setAdding(false)}
           onSubmit={(body) => window.ensushi.api('POST', '/api/local/clientes', body)}
           onSaved={(client) => {
@@ -148,6 +160,7 @@ function ClientList({ onOpen, onLocate }: { onOpen: (id: string) => void; onLoca
               <tr>
                 <th>Nombre</th>
                 <th>Celular</th>
+                <th>Dirección</th>
                 <th>Último pedido</th>
                 <th className="amt">Pedidos</th>
                 <th className="amt">Gastado</th>
@@ -162,6 +175,18 @@ function ClientList({ onOpen, onLocate }: { onOpen: (id: string) => void; onLoca
                     </button>
                   </td>
                   <td className="num">{formatPhone(client.phone)}</td>
+                  <td>
+                    {client.address ? (
+                      <>
+                        {client.address.address}{' '}
+                        <span className={client.address.status === 'confirmada' ? 'muted small' : 'flag small'}>
+                          {PLACE_SHORT[client.address.status]}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
                   <td className={client.lastOrderAt ? undefined : 'muted'}>{sinceLastOrder(client.lastOrderAt)}</td>
                   <td className="amt num">{client.orders}</td>
                   <td className="amt">{formatPrice(client.spent)}</td>
@@ -179,14 +204,17 @@ interface ClientFormProps {
   title: string;
   submitLabel: string;
   initial: { name: string; phone: string };
+  /** A new client: their address can go in too */
+  withAddress?: boolean;
   onCancel: () => void;
-  onSubmit: (body: { name: string; phone: string }) => ReturnType<typeof window.ensushi.api>;
+  onSubmit: (body: { name: string; phone: string; address?: string }) => ReturnType<typeof window.ensushi.api>;
   onSaved: (client: ClientSummary) => void;
 }
 
-function ClientForm({ title, submitLabel, initial, onCancel, onSubmit, onSaved }: ClientFormProps) {
+function ClientForm({ title, submitLabel, initial, withAddress = false, onCancel, onSubmit, onSaved }: ClientFormProps) {
   const [name, setName] = useState(initial.name);
   const [phone, setPhone] = useState(initial.phone);
+  const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -194,7 +222,7 @@ function ClientForm({ title, submitLabel, initial, onCancel, onSubmit, onSaved }
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const response = await onSubmit({ name, phone });
+    const response = await onSubmit(withAddress && address.trim() ? { name, phone, address } : { name, phone });
     setBusy(false);
     if (response.status === 200 || response.status === 201) onSaved(response.data as ClientSummary);
     else setError(errorOf(response, 'No se pudo guardar.'));
@@ -211,6 +239,12 @@ function ClientForm({ title, submitLabel, initial, onCancel, onSubmit, onSaved }
         <label htmlFor="client-phone">Celular (el del WhatsApp)</label>
         <input id="client-phone" inputMode="tel" autoComplete="off" className="num" placeholder="2478 567168" value={phone} onChange={(e) => setPhone(e.target.value)} />
       </div>
+      {withAddress && (
+        <div className="field">
+          <label htmlFor="client-address">Dirección (si la sabés)</label>
+          <input id="client-address" maxLength={160} autoComplete="off" value={address} onChange={(e) => setAddress(e.target.value)} />
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
       <div className="inline">
         <button type="submit" className="btn primary" disabled={busy || name.trim().length < 2 || !phone.trim()}>
@@ -224,7 +258,7 @@ function ClientForm({ title, submitLabel, initial, onCancel, onSubmit, onSaved }
   );
 }
 
-function ClientPage({ id, onBack }: { id: string; onBack: () => void }) {
+function ClientPage({ id, server, onBack }: { id: string; server: string; onBack: () => void }) {
   const [client, setClient] = useState<ClientDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -305,35 +339,11 @@ function ClientPage({ id, onBack }: { id: string; onBack: () => void }) {
             Solo cuentan los pedidos confirmados.
           </p>
 
-          {client.addresses.length > 0 && (
-            <section className="block">
-              <div className="block-head">
-                <h2>Direcciones</h2>
-                <span className="muted small">
-                  {client.addresses.length === 1 ? 'la única donde pidió' : `${client.addresses.length}, la que más pide primero`}
-                </span>
-              </div>
-              {client.addresses.map((entry, index) => (
-                <AddressEditor
-                  key={entry.address}
-                  address={entry.address}
-                  place={entry.place}
-                  clientId={client.id}
-                  highlight={index === 0 && client.addresses.length > 1 ? 'La que más pide' : undefined}
-                  detail={`${entry.count === 1 ? '1 envío' : `${entry.count} envíos`} · el último ${formatDay(shopDay(entry.lastAt))}`}
-                  onChanged={(address, place) => {
-                    if (address !== entry.address) setVersion((v) => v + 1);
-                    else
-                      setClient((current) =>
-                        current
-                          ? { ...current, addresses: current.addresses.map((other) => (other.address === entry.address ? { ...other, place } : other)) }
-                          : current,
-                      );
-                  }}
-                />
-              ))}
-            </section>
-          )}
+          <ClientAddresses client={client} server={server} onReload={() => setVersion((v) => v + 1)} onPlace={(address, place) =>
+            setClient((current) =>
+              current ? { ...current, addresses: current.addresses.map((other) => (other.address === address ? { ...other, place } : other)) } : current,
+            )
+          } />
 
           <LoyaltyBlock key={client.id} client={client} onSent={() => setVersion((v) => v + 1)} />
 
@@ -442,7 +452,7 @@ function LocateAddresses({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
           place={entry.place}
           detail={
             <>
-              {entry.count === 1 ? '1 envío' : `${entry.count} envíos`} ·{' '}
+              {entry.count === 0 ? 'cargada a mano' : entry.count === 1 ? '1 envío' : `${entry.count} envíos`} ·{' '}
               {entry.clients.map((client, index) => (
                 <span key={client.id}>
                   {index > 0 && ', '}
@@ -467,5 +477,110 @@ function LocateAddresses({ onBack, onOpen }: { onBack: () => void; onOpen: (id: 
         />
       ))}
     </div>
+  );
+}
+
+interface ClientAddressesProps {
+  client: ClientDetail;
+  server: string;
+  /** The list changed (one added, removed or renamed): load the client again */
+  onReload: () => void;
+  /** Only its spot changed */
+  onPlace: (address: string, place: StaffPlace) => void;
+}
+
+/**
+ * A client's "Direcciones": a small map with each one numbered, every address (the most asked first) to place it or
+ * fix how it's written, and "Agregar dirección" for one they never ordered to (or a client who never ordered)
+ */
+function ClientAddresses({ client, server, onReload, onPlace }: ClientAddressesProps) {
+  const [adding, setAdding] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const pins: MapPin[] = client.addresses.flatMap((entry, index) =>
+    entry.place && entry.place.lat !== null && entry.place.lng !== null
+      ? [
+          {
+            id: entry.address,
+            lat: entry.place.lat,
+            lng: entry.place.lng,
+            kind: 'pending' as const,
+            label: String(index + 1),
+            title: entry.address,
+            approximate: entry.place.status !== 'confirmada',
+          },
+        ]
+      : [],
+  );
+
+  const add = async () => {
+    if (!adding.trim()) return;
+    setBusy(true);
+    setError(null);
+    const response = await window.ensushi.api('POST', `/api/local/clientes/${client.id}/direcciones`, { address: adding });
+    setBusy(false);
+    if (response.status !== 200) {
+      setError(errorOf(response, 'No se pudo agregar.'));
+      return;
+    }
+    setAdding('');
+    onReload();
+  };
+
+  const remove = async (address: string) => {
+    setError(null);
+    const response = await window.ensushi.api('DELETE', `/api/local/clientes/${client.id}/direcciones`, { address });
+    if (response.status !== 200) setError(errorOf(response, 'No se pudo quitar.'));
+    else onReload();
+  };
+
+  const many = client.addresses.length > 1;
+  return (
+    <section className="block">
+      <div className="block-head">
+        <h2>Direcciones</h2>
+        <span className="muted small">
+          {client.addresses.length === 0 ? 'ninguna todavía' : many ? `${client.addresses.length}, la que más pide primero` : 'una'}
+        </span>
+      </div>
+      {pins.length > 0 && (
+        <MapView server={server} pins={pins} className="client-map" fitKey={pins.map((pin) => `${pin.id}:${pin.lat}:${pin.lng}`).join('|')} label={`Direcciones de ${client.name}`} />
+      )}
+      {client.addresses.map((entry, index) => (
+        <AddressEditor
+          key={entry.address}
+          address={entry.address}
+          place={entry.place}
+          clientId={client.id}
+          number={many ? index + 1 : undefined}
+          highlight={index === 0 && many && entry.count > 0 ? 'La que más pide' : undefined}
+          detail={
+            entry.count === 0
+              ? 'Cargada a mano, sin envíos todavía'
+              : `${entry.count === 1 ? '1 envío' : `${entry.count} envíos`} · el último ${formatDay(shopDay(entry.lastAt))}`
+          }
+          onRemove={entry.saved && entry.count === 0 ? () => void remove(entry.address) : undefined}
+          onChanged={(address, place) => (address !== entry.address ? onReload() : onPlace(address, place))}
+        />
+      ))}
+      <div className="inline" style={{ gap: 8 }}>
+        <input
+          aria-label="Agregar dirección"
+          placeholder="Agregar dirección (ej. Belgrano 450)"
+          maxLength={160}
+          style={{ flex: 1, minWidth: 200 }}
+          value={adding}
+          onChange={(e) => setAdding(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void add();
+          }}
+        />
+        <button className="btn" disabled={busy || adding.trim().length < 3} onClick={() => void add()}>
+          {busy ? 'Agregando…' : 'Agregar dirección'}
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </section>
   );
 }

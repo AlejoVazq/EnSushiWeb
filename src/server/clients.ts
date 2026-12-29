@@ -15,11 +15,12 @@ import {
   type OrderLineSnapshot,
   type OrderStatus,
   type RecoverClient,
+  type StaffPlace,
 } from '@/types/pedidos';
 
 import type { StaffUser } from './auth';
 import { getDb } from './db';
-import { placesFor } from './places';
+import { locate, placesFor } from './places';
 
 /**
  * The shop's saved customers. The phone finds a client when an order is made or a client is saved; from then on the
@@ -97,7 +98,75 @@ export const listClients = async (query: string): Promise<ClientSummary[]> => {
   const digits = q.replace(/\D/g, '');
   const db = await getDb();
   const rows = await db.query<ClientRow>(SUMMARY_QUERY, [q.replace(/[\\%_]/g, '\\$&'), phoneFragments(digits), null]);
-  return rows.map(toSummary);
+  const usual = await usualAddresses(rows.map((row) => row.id));
+  return rows.map((row) => ({ ...toSummary(row), address: usual.get(row.id) ?? null }));
+};
+
+/** Each client's address for the list: the one they ask the most, or the first loaded by hand, with its map status */
+const usualAddresses = async (ids: readonly string[]): Promise<Map<string, { address: string; status: StaffPlace['status'] }>> => {
+  const result = new Map<string, { address: string; status: StaffPlace['status'] }>();
+  if (ids.length === 0) return result;
+  const db = await getDb();
+  const [delivered, saved] = await Promise.all([
+    db.query<{ client_id: string; address: string }>(
+      `SELECT client_id, address FROM orders WHERE client_id = ANY($1) AND delivery_method = 'delivery'
+       AND status <> 'rechazado' AND address IS NOT NULL ORDER BY created_at DESC`,
+      [ids],
+    ),
+    db.query<{ client_id: string; address: string }>('SELECT client_id, address FROM client_addresses WHERE client_id = ANY($1) ORDER BY created_at', [
+      ids,
+    ]),
+  ]);
+  // Per client, how many deliveries went to each address (newest spelling first)
+  const counts = new Map<string, Map<string, { address: string; count: number }>>();
+  for (const row of delivered) {
+    const key = placeKey(row.address);
+    if (!key) continue;
+    const byKey = counts.get(row.client_id) ?? new Map<string, { address: string; count: number }>();
+    const seen = byKey.get(key);
+    byKey.set(key, { address: seen?.address ?? row.address.trim(), count: (seen?.count ?? 0) + 1 });
+    counts.set(row.client_id, byKey);
+  }
+  const chosen = new Map<string, string>();
+  for (const [clientId, byKey] of counts) {
+    const best = [...byKey.values()].sort((a, b) => b.count - a.count)[0];
+    if (best) chosen.set(clientId, best.address);
+  }
+  for (const row of saved) if (!chosen.has(row.client_id)) chosen.set(row.client_id, row.address);
+  const places = await placesFor([...chosen.values()]);
+  for (const [clientId, address] of chosen) result.set(clientId, { address, status: places.get(address)?.status ?? 'sin-buscar' });
+  return result;
+};
+
+export type AddressResult = { ok: true } | { ok: false; status: number; error: string };
+
+/** POST /api/local/clientes/[id]/direcciones { address }: an address loaded by hand (searched on the map right away) */
+export const addClientAddress = async (clientId: string, value: unknown): Promise<AddressResult> => {
+  const address = text(value, 160).replace(/\s+/g, ' ');
+  const key = placeKey(address);
+  if (key.length < 3) return { ok: false, status: 400, error: 'Escribí la dirección.' };
+  const db = await getDb();
+  const [client] = await db.query<{ id: string }>('SELECT id FROM clients WHERE id = $1', [clientId]);
+  if (!client) return { ok: false, status: 404, error: 'No existe ese cliente.' };
+  await db.query(
+    'INSERT INTO client_addresses (client_id, key, address) VALUES ($1, $2, $3) ON CONFLICT (client_id, key) DO UPDATE SET address = EXCLUDED.address',
+    [clientId, key, address],
+  );
+  try {
+    await locate(address);
+  } catch {
+    // the map search can be retried; the address is saved
+  }
+  return { ok: true };
+};
+
+/** DELETE /api/local/clientes/[id]/direcciones { address }: takes away one loaded by hand (the deliveries' stay) */
+export const removeClientAddress = async (clientId: string, value: unknown): Promise<AddressResult> => {
+  const key = placeKey(text(value, 160));
+  if (!key) return { ok: false, status: 400, error: 'Falta la dirección.' };
+  const db = await getDb();
+  const rows = await db.query<{ key: string }>('DELETE FROM client_addresses WHERE client_id = $1 AND key = $2 RETURNING key', [clientId, key]);
+  return rows.length > 0 ? { ok: true } : { ok: false, status: 404, error: 'Esa dirección no está cargada a mano.' };
 };
 
 export const findClientIdByPhone = async (phone: string): Promise<string | null> => {
@@ -131,7 +200,7 @@ const PHONE_ERROR: ClientResult = { ok: false, status: 400, error: 'Revisá el c
 /** A unique-phone race between two saves: the second gets the same answer as if it had looked first */
 const isUniqueViolation = (cause: unknown): boolean => isRecord(cause) && cause.code === '23505';
 
-/** POST /api/local/clientes { name, phone } */
+/** POST /api/local/clientes { name, phone, address? } */
 export const createClient = async (body: unknown): Promise<ClientResult> => {
   if (!isRecord(body)) return NAME_ERROR;
   const name = readName(body.name);
@@ -150,6 +219,8 @@ export const createClient = async (body: unknown): Promise<ClientResult> => {
     throw cause;
   }
   await linkOrdersByPhone(id, phone);
+  // "Agregar cliente" can bring their address too
+  if (text(body.address, 160)) await addClientAddress(id, body.address);
   const client = await summaryOf(id);
   return client ? { ok: true, client } : { ok: false, status: 500, error: 'El cliente no se guardó.' };
 };
@@ -230,9 +301,20 @@ export const getClient = async (id: string): Promise<ClientDetail | null> => {
     const seen = addresses.get(key);
     addresses.set(key, { address: seen?.address ?? address, count: (seen?.count ?? 0) + 1, lastAt: seen?.lastAt ?? iso(order.created_at) });
   }
-  const ranked = [...addresses.values()].sort((a, b) => b.count - a.count || b.lastAt.localeCompare(a.lastAt));
+  // The ones loaded by hand: after the ones with deliveries (a typed one that matches a delivery's is the same one)
+  const saved = await db.query<{ key: string; address: string; created_at: Date | string }>(
+    'SELECT key, address, created_at FROM client_addresses WHERE client_id = $1 ORDER BY created_at',
+    [id],
+  );
+  const savedKeys = new Set(saved.map((row) => row.key));
+  for (const row of saved) {
+    if (!addresses.has(row.key)) addresses.set(row.key, { address: row.address, count: 0, lastAt: iso(row.created_at) });
+  }
+  const ranked = [...addresses.entries()]
+    .map(([key, entry]) => ({ ...entry, saved: savedKeys.has(key) }))
+    .sort((a, b) => b.count - a.count || (b.count === 0 ? a.lastAt.localeCompare(b.lastAt) : b.lastAt.localeCompare(a.lastAt)));
   const places = await placesFor(ranked.map((entry) => entry.address));
-  const usual = ranked[0];
+  const usual = ranked.find((entry) => entry.count > 0);
   const [contact] = await db.query<{ created_at: Date | string }>(
     'SELECT created_at FROM client_contacts WHERE client_id = $1 ORDER BY created_at DESC LIMIT 1',
     [id],

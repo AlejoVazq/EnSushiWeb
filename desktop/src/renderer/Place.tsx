@@ -102,6 +102,10 @@ interface AddressEditorProps {
   detail?: ReactNode;
   /** "La que más pide" */
   highlight?: string;
+  /** Its pin's number on the client's map */
+  number?: number;
+  /** Loaded by hand and never delivered to: it can be taken away */
+  onRemove?: () => void;
   onChanged: (address: string, place: StaffPlace) => void;
 }
 
@@ -109,7 +113,7 @@ interface AddressEditorProps {
  * One address of a client: where the map has it, the exact spot pasted from Google Maps and, if it's misspelled, the
  * right way to write it (the orders change and the new one is searched on the map)
  */
-export function AddressEditor({ address, place, clientId, detail, highlight, onChanged }: AddressEditorProps) {
+export function AddressEditor({ address, place, clientId, detail, highlight, number, onRemove, onChanged }: AddressEditorProps) {
   const confirmed = place?.status === 'confirmada';
   const [input, setInput] = useState('');
   const [renaming, setRenaming] = useState(false);
@@ -155,6 +159,7 @@ export function AddressEditor({ address, place, clientId, detail, highlight, onC
   return (
     <div className={highlight ? 'address-edit top' : 'address-edit'}>
       <div className="inline" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {number !== undefined && <span className="address-num">{number}</span>}
         <strong>{address}</strong>
         {highlight && <span className="tag">{highlight}</span>}
         {confirmed ? (
@@ -184,6 +189,11 @@ export function AddressEditor({ address, place, clientId, detail, highlight, onC
             }}
           >
             Está mal escrita
+          </button>
+        )}
+        {onRemove && (
+          <button className="btn sm ghost" disabled={busy} onClick={onRemove}>
+            Quitar
           </button>
         )}
       </div>
