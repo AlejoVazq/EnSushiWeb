@@ -54,7 +54,8 @@ const connect = async (): Promise<Db> => {
   if (process.env.NODE_ENV === 'production') throw new Error('Falta DATABASE_URL');
 
   const { PGlite } = await import('@electric-sql/pglite');
-  const dir = join(process.cwd(), '.data', 'pglite');
+  // PGLITE_DIR (development only): another local database, e.g. a copy of the real one to try something on
+  const dir = process.env.PGLITE_DIR ?? join(process.cwd(), '.data', 'pglite');
   mkdirSync(dir, { recursive: true });
   const lite = await PGlite.create(dir);
   return {

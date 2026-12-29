@@ -566,3 +566,178 @@ export interface CustomerAccount {
   /** From the last delivery order; '' when there's none yet */
   address: string;
 }
+
+// ─── Adelantar (solo el admin) ──────────────────────────────────────────────
+
+/** How much risk to take making things ahead: leftovers are worse than making it as it's ordered */
+export type PrepLevel = 'prudente' | 'medio' | 'jugado';
+
+/**
+ * `share`: a unit is made ahead only if, on nights like that one, at least that share of it sells (a burger: it sells
+ * that often; a whole roll: that share of its pieces, on average)
+ */
+export const PREP_LEVELS: readonly { id: PrepLevel; label: string; share: number; promise: string }[] = [
+  { id: 'prudente', label: 'Prudente', share: 0.8, promise: '4 de cada 5 noches' },
+  { id: 'medio', label: 'Medio', share: 2 / 3, promise: '2 de cada 3 noches' },
+  { id: 'jugado', label: 'Jugado', share: 0.5, promise: '1 de cada 2 noches' },
+];
+
+/** Buns keep for the next night, so they're made for almost every night: only a quarter of the last one has to sell */
+export const PREP_BUNS_SHARE = 0.25;
+
+/** "Esta noche espero": the owner's correction for a night, in percent */
+export const PREP_ADJUSTMENTS = [-30, -20, -10, 0, 10, 20, 30] as const;
+
+export type PrepGroup = 'burgers' | 'rolls';
+
+/** A sushiburger (by variety and choice) or a kind of roll */
+export interface PrepItem {
+  /** "sb-salmon#crudo", or "roll:salmón" */
+  id: string;
+  name: string;
+  group: PrepGroup;
+  /** Whole units to make ahead per level: burgers, or whole rolls. 0 = make it as it's ordered */
+  make: Record<PrepLevel, number>;
+  /** What a night like that one sells: burgers, or pieces. One decimal */
+  mean: number;
+  /** Usual range (2 of every 3 nights fall in it), same unit as `mean` */
+  low: number;
+  high: number;
+  /** Already ordered for that night: burgers or pieces */
+  ordered: number;
+  /** Marked as sold out that night, or no longer on sale */
+  soldOut: boolean;
+}
+
+export interface PrepBuns {
+  /** Buns (one per burger) to have ready, with what's left from last night already taken off */
+  make: number;
+  /** Before taking off what's left from last night */
+  needed: number;
+  /** Left over the night before (when that was yesterday and it was written down); null = nothing to take off */
+  fromYesterday: number | null;
+  mean: number;
+  low: number;
+  high: number;
+  ordered: number;
+}
+
+/** How a level did (or would have done) over some nights, for one group */
+export interface PrepScore {
+  nights: number;
+  /** 0–100: of what sold, how much was already made */
+  covered: number;
+  /** 0–100: of what was made ahead, how much was left over */
+  waste: number;
+  /** Units left over per night (burgers or whole rolls), one decimal */
+  leftover: number;
+  /** 0–100: of the things made ahead, how often all of it sold (the level promises its `share`) */
+  soldAll: number;
+}
+
+/** One night written down at closing, with what sold */
+export interface PrepNightResult {
+  day: string;
+  levels: Record<PrepGroup, PrepLevel> | null;
+  burgers: PrepScore;
+  rolls: PrepScore;
+}
+
+/** A line of a night's closing: suggested, made, sold and left over, in burgers or whole rolls (sold: pieces ÷ pieces per roll) */
+export interface PrepCloseLine {
+  id: string;
+  name: string;
+  group: PrepGroup | 'panes';
+  /** What the app suggested for that night at the level chosen; null = no suggestion was saved */
+  suggested: number | null;
+  /** Burgers or buns sold; for rolls, pieces sold */
+  sold: number;
+  made: number | null;
+  leftover: number | null;
+}
+
+export interface PrepCloseNight {
+  day: string;
+  orders: number;
+  closed: boolean;
+  closedBy: string | null;
+  excluded: boolean;
+  note: string;
+  lines: PrepCloseLine[];
+}
+
+/** GET /api/local/adelantar?dia=AAAA-MM-DD (admin) */
+export interface StaffPrep {
+  /** The night it's for, "YYYY-MM-DD" in the shop's time zone */
+  day: string;
+  /** The next opening days, to pick another one */
+  days: string[];
+  /** Version of the calculation that made it */
+  algo: string;
+  levels: Record<PrepGroup, PrepLevel>;
+  /** The owner's correction for that night (`PREP_ADJUSTMENTS`) */
+  adjustment: number;
+  /** The nights it comes from; null = not enough nights yet */
+  basis: {
+    /** `weekday`: that weekday's own nights; `pooled`: every regular night, scaled to that weekday; `feriado`: holidays */
+    kind: 'weekday' | 'pooled' | 'feriado';
+    weekday: number;
+    nights: number;
+  } | null;
+  /** A date with a discount (more orders than usual, the calculation doesn't know how many) */
+  special: string | null;
+  /** When the suggestion was frozen (opening time): after that it doesn't change; null = it still follows the orders */
+  frozenAt: string | null;
+  burgers: PrepItem[];
+  rolls: PrepItem[];
+  buns: PrepBuns;
+  /** Tonight only, once a quarter of a usual night has come in: orders so far against a usual night by this time */
+  pace: { orders: number; expected: number } | null;
+  /** When orders leave (their confirmed time), per half hour, on nights like that one */
+  rush: { from: string; to: string; slots: { time: string; orders: number }[] } | null;
+  /** Each level over the last nights, worked out only with the ones before each; null while there are too few */
+  check: { nights: number; burgers: Record<PrepLevel, PrepScore>; rolls: Record<PrepLevel, PrepScore> } | null;
+  /** The last nights written down at closing, latest first */
+  results: PrepNightResult[];
+  /** Over the nights written down: the same scores, for the levels used */
+  totals: { burgers: PrepScore; rolls: PrepScore } | null;
+  /** Things worth changing, from what was written down */
+  advice: string[];
+  /** Nights to close (tonight included once it opened, and the last ones), latest first */
+  nights: PrepCloseNight[];
+  piecesPerRoll: number;
+  combos: PrepCombo[];
+  /** false until the admin has saved what every combo brings (the ones missing are split evenly) */
+  combosSaved: boolean;
+}
+
+/** The rolls of a combo and how many pieces of each go in every size: { "15": 10, "24": 14, "40": 20 } */
+export interface PrepRoll {
+  name: string;
+  counts: Record<string, number>;
+}
+
+export interface PrepCombo {
+  id: string;
+  name: string;
+  /** Pieces of each size on the menu */
+  sizes: number[];
+  rolls: PrepRoll[];
+}
+
+/** PUT /api/local/adelantar (admin): what's left out stays as it was */
+export interface PrepSettingsInput {
+  piecesPerRoll?: number;
+  combos?: { id: string; rolls: PrepRoll[] }[];
+  levels?: Record<PrepGroup, PrepLevel>;
+}
+
+/** PATCH /api/local/adelantar/noche (admin): a night's correction, whether it counts, and its closing */
+export interface PrepNightInput {
+  day: string;
+  adjustment?: number;
+  excluded?: boolean;
+  note?: string;
+  /** id → whole units (burgers, whole rolls, buns under "panes") */
+  close?: { made: Record<string, number>; leftover: Record<string, number> };
+}

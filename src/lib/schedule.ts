@@ -57,7 +57,7 @@ const clockFormatter = new Intl.DateTimeFormat('en-CA', {
 const weekdayFormatter = new Intl.DateTimeFormat(BUSINESS.locale, { weekday: 'long', timeZone: 'UTC' });
 
 /** Calendar date ("YYYY-MM-DD") and minutes since midnight in the shop's time zone, whatever the visitor's zone is */
-const shopTime = (date: Date): { day: string; minutes: number } => {
+export const shopTime = (date: Date): { day: string; minutes: number } => {
   const parts = clockFormatter.formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
   return {
@@ -135,6 +135,17 @@ const isOpeningDay = (date: Date): boolean => {
 export interface LiveSchedule {
   ordersPaused: boolean;
 }
+
+/** The next `count` opening days ("YYYY-MM-DD"), tonight included until the shop closes */
+export const getNextOpeningDays = (count: number, date: Date = getNow()): string[] => {
+  const { day: today, minutes } = shopTime(date);
+  const days: string[] = [];
+  for (let offset = minutes < CLOSE ? 0 : 1; offset <= LOOKAHEAD_DAYS && days.length < count; offset++) {
+    const candidate = addDays(today, offset);
+    if (isOpeningDay(candidate)) days.push(toIsoDate(candidate));
+  }
+  return days;
+};
 
 /** Opening and preorder status at `date` (the visitor's clock, read in the shop's time zone) */
 export const getScheduleStatus = (date: Date = getNow(), live?: LiveSchedule): ScheduleStatus => {

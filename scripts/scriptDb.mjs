@@ -39,7 +39,7 @@ export const openDb = async () => {
     close = () => client.end();
   } else {
     const { PGlite } = await import('@electric-sql/pglite');
-    const dir = join(process.cwd(), '.data', 'pglite');
+    const dir = process.env.PGLITE_DIR ?? join(process.cwd(), '.data', 'pglite');
     mkdirSync(dir, { recursive: true });
     const lite = await PGlite.create(dir);
     query = async (sql, params) => (await lite.query(sql, params)).rows;

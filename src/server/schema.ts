@@ -278,4 +278,21 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (client_id, key)
   );
   `,
+  // 19: "Adelantar" (only the admin): what the app suggested making ahead for each night, the owner's correction for
+  // it, whether the night counts for the calculation, and the closing (what was made ahead and what was left over)
+  `
+  CREATE TABLE prep_nights (
+    day date PRIMARY KEY,
+    forecast jsonb,
+    frozen_at timestamptz,
+    adjustment integer NOT NULL DEFAULT 0,
+    excluded boolean NOT NULL DEFAULT false,
+    note text NOT NULL DEFAULT '',
+    made jsonb,
+    leftover jsonb,
+    closed_at timestamptz,
+    closed_by text,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  );
+  `,
 ];

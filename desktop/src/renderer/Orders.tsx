@@ -12,6 +12,7 @@ import { Kitchen } from './Kitchen';
 import { MenuToday, changeMenu } from './MenuToday';
 import { NewOrder } from './NewOrder';
 import { isLate, LATE_AFTER_MS, OrderDetail, waitingFor } from './OrderDetail';
+import { Prep } from './Prep';
 import { Sales } from './Sales';
 import { Stock } from './Stock';
 import { MapScreen } from './MapScreen';
@@ -59,12 +60,13 @@ const dayBefore = (day: string): string => new Date(Date.parse(`${day}T12:00:00Z
 const dayLabel = (day: string): string =>
   `${new Date(`${day}T12:00:00Z`).toLocaleDateString('es-AR', { weekday: 'short', timeZone: 'UTC' }).replace('.', '')} ${formatDay(day).slice(0, 5)}`;
 
-type Panel = 'pedidos' | 'cocina' | 'mapa' | 'repartir' | 'nuevo' | 'caja' | 'menu' | 'codigos' | 'ventas' | 'stock' | 'clientes' | 'ajustes';
+type Panel = 'pedidos' | 'cocina' | 'adelantar' | 'mapa' | 'repartir' | 'nuevo' | 'caja' | 'menu' | 'codigos' | 'ventas' | 'stock' | 'clientes' | 'ajustes';
 
 /** `adminOnly`: only the admin's user sees it (the kitchen doesn't see the day's sales) */
 const NAV: readonly { panel: Panel; label: string; icon: IconName; adminOnly?: true }[] = [
   { panel: 'pedidos', label: 'Pedidos', icon: 'inbox' },
   { panel: 'cocina', label: 'En cocina', icon: 'pot' },
+  { panel: 'adelantar', label: 'Adelantar', icon: 'clock', adminOnly: true },
   { panel: 'mapa', label: 'Mapa', icon: 'map' },
   { panel: 'repartir', label: 'Repartir', icon: 'bike' },
   { panel: 'nuevo', label: 'Nuevo pedido', icon: 'plus' },
@@ -670,6 +672,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
           </div>
           {panel === 'menu' && <MenuToday menu={menu} loadError={menuError} onChange={setMenu} />}
           {panel === 'codigos' && <DiscountCodes />}
+          {panel === 'adelantar' && role === 'admin' && <Prep />}
           {panel === 'ventas' && role === 'admin' && <Sales />}
           {panel === 'stock' && role === 'admin' && <Stock onLow={setLowStock} />}
           {panel === 'mapa' && <MapScreen orders={orders} server={settings.serverUrl} onOpen={openOrder} canFixShop={role === 'admin'} />}
