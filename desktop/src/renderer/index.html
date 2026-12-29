@@ -401,6 +401,13 @@
       .map-card { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--sumi-1); text-align: left; font: inherit; color: inherit; cursor: pointer; }
       .map-card[aria-current="true"] { border-color: var(--washi); box-shadow: 0 0 0 1px var(--washi); }
       .map-card .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+      .trip { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--hairline); border-left: 5px solid var(--washi); border-radius: 10px; background: var(--sumi-1); }
+      .trip .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+      .trip-stops { margin: 0; padding-left: 22px; display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+      .trip-stop { all: unset; display: block; padding: 4px 6px; margin-left: -6px; border-radius: 6px; cursor: pointer; }
+      .trip-stop:hover, .trip-stop[aria-current="true"] { background: var(--sumi-2); }
+      .trip-stop:focus-visible { outline: 2px solid var(--washi); outline-offset: 1px; }
+      .eta-suggest { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
       @media (max-width: 760px) {
         .map-screen { grid-template-columns: 1fr; height: auto; }

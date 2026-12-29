@@ -8,6 +8,7 @@ import { shopDay, today } from '../shared/ventas';
 import { describeCollection } from './Delivery';
 import { orderPin, shopPin } from './mapPins';
 import { MapView, type MapPin } from './MapView';
+import { stopIndex, tripColor, TripList, tripRoutes, tripsOf } from './trips';
 import { errorOf } from './ui';
 
 const POLL_MS = 10_000;
@@ -238,19 +239,42 @@ export function DeliveryApp({ username, server, embedded = false, onLoggedOut }:
   const toCharge = mine.reduce((sum, order) => sum + (cashCollected(order) ?? 0), 0);
   const location = useShareLocation(onTheWay.length > 0);
 
+  // Suggested trips among the ones still to take out (theirs and nobody's)
+  const trips = useMemo(() => tripsOf(deliveries, map), [deliveries, map]);
+  const routes = useMemo(() => tripRoutes(trips, map), [trips, map]);
+  const inTrip = useMemo(() => stopIndex(trips), [trips]);
+
   const pins = useMemo(() => {
     const list: MapPin[] = [];
     const shop = shopPin(map);
     if (shop) list.push(shop);
     for (const order of [...mine, ...free]) {
-      const pin = orderPin(order);
-      if (pin) list.push(isMine(order) ? pin : { ...pin, kind: 'pending', title: `${pin.title} · sin delivery` });
+      const found = orderPin(order);
+      if (!found) continue;
+      const stop = inTrip.get(order.id);
+      const pin = stop ? { ...found, ring: tripColor(stop.trip), title: `${found.title} · viaje del #${stop.trip.number}, parada ${stop.position}` } : found;
+      list.push(isMine(order) ? pin : { ...pin, kind: 'pending', title: `${pin.title} · sin delivery` });
     }
     if (location.me) list.push({ id: 'me', ...location.me, kind: 'me', label: name.charAt(0), title: 'Vos' });
     return list;
     // isMine only depends on name
-  }, [map, mine, free, location.me, name]);
+  }, [map, mine, free, location.me, name, inTrip]);
   const selected = [...mine, ...free].find((order) => order.id === selectedId) ?? null;
+
+  // The ones in no trip (out already, or not on the map) first, as they were; then by suggested trip and stop
+  const byTrip = (list: StaffOrder[]) =>
+    list
+      .map((order, index) => ({ order, index, stop: inTrip.get(order.id) }))
+      .sort((a, b) =>
+        a.stop && b.stop
+          ? a.stop.trip.eta.localeCompare(b.stop.trip.eta) || a.stop.trip.number - b.stop.trip.number || a.stop.position - b.stop.position
+          : a.stop
+            ? 1
+            : b.stop
+              ? -1
+              : a.index - b.index,
+      )
+      .map(({ order }) => order);
 
   const section = (title: string, list: StaffOrder[], empty: string, mineList: boolean) => (
     <section style={{ display: 'grid', gap: 12 }}>
@@ -260,7 +284,7 @@ export function DeliveryApp({ username, server, embedded = false, onLoggedOut }:
       {list.length === 0 ? (
         <p className="muted">{empty}</p>
       ) : (
-        list.map((order) => <DeliveryCard key={order.id} order={order} mine={mineList} busy={busyId === order.id} onAction={(o, a) => void act(o, a)} />)
+        byTrip(list).map((order) => <DeliveryCard key={order.id} order={order} mine={mineList} busy={busyId === order.id} onAction={(o, a) => void act(o, a)} />)
       )}
     </section>
   );
@@ -326,6 +350,14 @@ export function DeliveryApp({ username, server, embedded = false, onLoggedOut }:
       {!orders && !error && <p className="muted">Cargando…</p>}
       {orders && view === 'lista' && (
         <>
+          <TripList
+            trips={trips}
+            orders={deliveries}
+            onPick={(id) => {
+              setSelectedId(id);
+              setView('mapa');
+            }}
+          />
           {section('Para llevar', mine, 'Cuando tomes un envío, aparece acá.', true)}
           {section('Sin asignar', free, 'No hay envíos esperando delivery.', false)}
           {done.length > 0 && section('Entregados hoy', done, '', true)}
@@ -336,6 +368,7 @@ export function DeliveryApp({ username, server, embedded = false, onLoggedOut }:
           <MapView
             server={server}
             pins={pins}
+            routes={routes}
             selectedId={selectedId}
             onSelect={(id) => setSelectedId(id === 'me' || id === 'local' ? null : id)}
             fitKey={`delivery:${pins.length > 1}:${map !== null}`}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { StaffCashDay, StaffMenu, StaffOrder, StaffRole, StaffSession } from '../../../src/types/pedidos';
+import type { StaffCashDay, StaffMap, StaffMenu, StaffOrder, StaffRole, StaffSession } from '../../../src/types/pedidos';
 import type { Settings } from '../shared/bridge';
 import { comandaHtml, formatPrice, formatTime, onTheWayMessage, readyMessage } from '../shared/textos';
 import { formatDay, today } from '../shared/ventas';
@@ -18,6 +18,7 @@ import { Stock } from './Stock';
 import { MapScreen } from './MapScreen';
 import { DeliveryApp } from './DeliveryApp';
 import { SettingsPanel } from './SettingsPanel';
+import { suggestionFor } from './trips';
 import { Icon, isTyping, type IconName } from './ui';
 
 /** How often the list asks the server for new orders */
@@ -49,6 +50,9 @@ const beep = () => {
     osc.stop(audio.currentTime + start + 0.15);
   });
 };
+
+/** The shop's spot only moves when the admin fixes it */
+const SHOP_MAP_POLL_MS = 5 * 60_000;
 
 const errorText = (data: unknown): string =>
   typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string' ? data.error : 'Error del servidor.';
@@ -117,6 +121,17 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [lowStock, setLowStock] = useState(0);
   // Something that failed after saving a new order (its client)
   const [createdWarning, setCreatedWarning] = useState<string | null>(null);
+  // The shop's spot, for the suggested trip when confirming a delivery (it rarely changes: asked now and then)
+  const [shopMap, setShopMap] = useState<StaffMap | null>(null);
+  useEffect(() => {
+    const load = () =>
+      void window.ensushi.api('GET', '/api/local/mapa').then((response) => {
+        if (response.status === 200) setShopMap(response.data as StaffMap);
+      });
+    load();
+    const timer = window.setInterval(load, SHOP_MAP_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, []);
   // Drivers used lately, for the order's Delivery block to suggest
   const [usualDrivers, setUsualDrivers] = useState<string[]>([]);
   // Orders already seen, so only really new ones beep (null until the first load: those don't beep)
@@ -630,6 +645,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                   order={selected}
                   settings={settings}
                   now={now}
+                  trip={suggestionFor(selected, orders, shopMap, new Date(now))}
                   drivers={drivers}
                   onUpdated={replaceOrder}
                   onDeleted={removeOrder}

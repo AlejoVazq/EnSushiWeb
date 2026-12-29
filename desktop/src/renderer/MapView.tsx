@@ -17,12 +17,23 @@ export interface MapPin {
   title: string;
   /** Located by the search, not confirmed by hand: drawn with a dashed edge */
   approximate?: boolean;
+  /** Color of the suggested trip it's in: drawn as the pin's edge */
+  ring?: string;
+}
+
+/** A suggested trip's line: the shop, then each stop in order */
+export interface MapRoute {
+  id: string;
+  color: string;
+  points: readonly { lat: number; lng: number }[];
 }
 
 interface MapViewProps {
   /** The server the tiles come from ('' = same origin, the browser version) */
   server: string;
   pins: readonly MapPin[];
+  /** Lines drawn under the pins (suggested trips) */
+  routes?: readonly MapRoute[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   /** Changing it fits the view to the pins again (first load, another filter); moving the map by hand stays otherwise */
@@ -31,6 +42,8 @@ interface MapViewProps {
   label: string;
   className?: string;
 }
+
+const NO_ROUTES: readonly MapRoute[] = [];
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
@@ -41,7 +54,7 @@ const iconOf = (pin: MapPin, selected: boolean): L.DivIcon => {
   const anchor: [number, number] = pin.kind === 'shop' ? [32, 15] : round ? [17, 17] : [20, 40];
   return L.divIcon({
     className: 'pin-wrap',
-    html: `<div class="${classes}" title="${escape(pin.title)}"><span>${escape(pin.label)}</span></div>`,
+    html: `<div class="${classes}"${pin.ring ? ` style="border-color:${escape(pin.ring)};border-width:3px"` : ''} title="${escape(pin.title)}"><span>${escape(pin.label)}</span></div>`,
     iconSize: size,
     iconAnchor: anchor,
   });
@@ -51,10 +64,11 @@ const iconOf = (pin: MapPin, selected: boolean): L.DivIcon => {
  * A Leaflet map of Arrecifes with pins. The tiles come from OpenStreetMap through our server (`/api/mapa`), with the
  * attribution OSM asks for always visible.
  */
-export function MapView({ server, pins, selectedId = null, onSelect, fitKey = '', label, className }: MapViewProps) {
+export function MapView({ server, pins, routes = NO_ROUTES, selectedId = null, onSelect, fitKey = '', label, className }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
+  const lines = useRef<L.LayerGroup | null>(null);
   const fitted = useRef<string | null>(null);
   const select = useRef(onSelect);
   select.current = onSelect;
@@ -73,6 +87,7 @@ export function MapView({ server, pins, selectedId = null, onSelect, fitKey = ''
     });
     created.attributionControl.setPrefix(false);
     L.tileLayer(tileTemplate(server), { minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM, attribution: MAP_ATTRIBUTION, crossOrigin: false }).addTo(created);
+    lines.current = L.layerGroup().addTo(created);
     layer.current = L.layerGroup().addTo(created);
     map.current = created;
     // A panel that appears or changes size: Leaflet measures again
@@ -83,6 +98,7 @@ export function MapView({ server, pins, selectedId = null, onSelect, fitKey = ''
       created.remove();
       map.current = null;
       layer.current = null;
+      lines.current = null;
       fitted.current = null;
     };
   }, [server]);
@@ -111,6 +127,20 @@ export function MapView({ server, pins, selectedId = null, onSelect, fitKey = ''
       else current.fitBounds(L.latLngBounds(pins.map((pin) => [pin.lat, pin.lng] as [number, number])).pad(0.2), { maxZoom: 16 });
     }
   }, [pins, selectedId, fitKey]);
+
+  // The trips' lines, every time they change
+  useEffect(() => {
+    const group = lines.current;
+    if (!group) return;
+    group.clearLayers();
+    for (const route of routes) {
+      if (route.points.length < 2) continue;
+      L.polyline(
+        route.points.map((point) => [point.lat, point.lng] as [number, number]),
+        { color: route.color, weight: 5, opacity: 0.85, lineCap: 'round', lineJoin: 'round', interactive: false },
+      ).addTo(group);
+    }
+  }, [routes]);
 
   // The chosen pin comes into view
   useEffect(() => {

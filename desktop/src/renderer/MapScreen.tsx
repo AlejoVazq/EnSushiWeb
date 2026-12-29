@@ -7,6 +7,7 @@ import { shopDay, today } from '../shared/ventas';
 import { describeCollection } from './Delivery';
 import { deliveryKind, driverPin, isLocated, KIND_LABELS, orderPin, shopPin } from './mapPins';
 import { MapView, type MapPin } from './MapView';
+import { stopIndex, tripColor, TripList, tripRoutes, tripsOf } from './trips';
 import { errorOf } from './ui';
 
 const MAP_POLL_MS = 15_000;
@@ -57,17 +58,23 @@ export function MapScreen({ orders, server, onOpen, canFixShop }: MapScreenProps
   const located = deliveries.filter(isLocated);
   const unlocated = deliveries.filter((order) => !isLocated(order));
 
+  // Suggested trips for the confirmed deliveries that haven't left
+  const trips = useMemo(() => tripsOf(orders, map), [orders, map]);
+  const routes = useMemo(() => tripRoutes(trips, map), [trips, map]);
+  const inTrip = useMemo(() => stopIndex(trips), [trips]);
+
   const pins = useMemo(() => {
     const list: MapPin[] = [];
     const shop = shopPin(map);
     if (shop) list.push(shop);
     for (const order of located) {
       const pin = orderPin(order);
-      if (pin) list.push(pin);
+      const stop = inTrip.get(order.id);
+      if (pin) list.push(stop ? { ...pin, ring: tripColor(stop.trip), title: `${pin.title} · viaje del #${stop.trip.number}, parada ${stop.position}` } : pin);
     }
     for (const position of map?.drivers ?? []) list.push(driverPin(position));
     return list;
-  }, [map, located]);
+  }, [map, located, inTrip]);
 
   const selected = deliveries.find((order) => order.id === selectedId) ?? null;
   const counts = deliveries.reduce<Record<string, number>>((acc, order) => {
@@ -121,6 +128,7 @@ export function MapScreen({ orders, server, onOpen, canFixShop }: MapScreenProps
         <MapView
           server={server}
           pins={pins}
+          routes={routes}
           selectedId={selectedId}
           onSelect={(id) => setSelectedId(id.startsWith('driver:') || id === 'local' ? null : id)}
           fitKey={`${filter}:${located.length > 0}:${map !== null}`}
@@ -128,6 +136,7 @@ export function MapScreen({ orders, server, onOpen, canFixShop }: MapScreenProps
         />
         <div className="map-side">
           {canFixShop && map?.shopPlace && <ShopPlace place={map.shopPlace} onSaved={(shopPlace) => setMap((current) => (current ? withShop(current, shopPlace) : current))} />}
+          <TripList trips={trips} orders={orders} selectedId={selectedId} onPick={setSelectedId} />
           {unlocated.length > 0 && (
             <section className="block" style={{ gap: 10, padding: 14 }}>
               <h2 style={{ margin: 0, fontSize: 16 }}>Sin ubicar en el mapa</h2>
@@ -168,6 +177,7 @@ export function MapScreen({ orders, server, onOpen, canFixShop }: MapScreenProps
                   {order.driver ? ` · lo lleva ${order.driver}` : order.status === 'confirmado' ? ' · sin delivery' : ''}
                   {order.deliveredAt ? ` · ${formatTime(order.deliveredAt)}` : ''}
                   {order.place?.status !== 'confirmada' ? ' · aproximada' : ''}
+                  {inTrip.get(order.id) ? ` · viaje del #${inTrip.get(order.id)?.trip.number}, parada ${inTrip.get(order.id)?.position}` : ''}
                 </span>
                 {isSelected && (
                   <>

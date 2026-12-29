@@ -9,7 +9,8 @@
     "lint": "eslint",
     "codigo": "node scripts/codigo.mjs",
     "local-usuario": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-usuario.mjs",
-    "adelantar-prueba": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-alias.mjs scripts/adelantar-prueba.ts"
+    "adelantar-prueba": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-alias.mjs scripts/adelantar-prueba.ts",
+    "test:repartos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-alias.mjs --test scripts/routes.test.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.11",

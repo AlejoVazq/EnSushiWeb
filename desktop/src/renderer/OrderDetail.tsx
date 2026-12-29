@@ -19,6 +19,7 @@ import { DeleteOrder } from './DeleteOrder';
 import { DeliveryBlock, DriversList } from './Delivery';
 import { PaymentBlock } from './PaymentCheck';
 import { PlaceBlock } from './Place';
+import type { SuggestionResult } from './trips';
 import { errorOf, Icon, isTyping, Kbd } from './ui';
 
 const QUICK_MINUTES = [15, 30, 45, 60] as const;
@@ -100,6 +101,8 @@ interface OrderDetailProps {
   settings: Settings;
   /** For "hace N min"; moves with the list's polling */
   now: number;
+  /** A delivery not yet confirmed: the suggested trip it can join (a time to offer, never set on its own) */
+  trip?: SuggestionResult;
   /** Delivery drivers to suggest */
   drivers: readonly string[];
   onUpdated: (order: StaffOrder) => void;
@@ -115,12 +118,17 @@ interface OrderDetailProps {
   onBack?: () => void;
 }
 
+const NO_TRIP: SuggestionResult = { kind: 'none' };
+
 /** The comanda, and the answer: an approximate time (confirm) or a reason (reject), then WhatsApp */
-export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, onOpenClient, onDeleted, canDelete, onBack }: OrderDetailProps) {
+export function OrderDetail({ order, settings, now, trip = NO_TRIP, drivers, onUpdated, onEdit, onOpenClient, onDeleted, canDelete, onBack }: OrderDetailProps) {
   // Empty until the person answering sets it: the app never picks the time on its own
   const [eta, setEta] = useState(order.eta ?? '');
   // Which quick button set the time, to show it pressed (null once the time is typed by hand)
   const [quick, setQuick] = useState<number | null>(null);
+  // The suggested trip's button set the time
+  const [fromTrip, setFromTrip] = useState(false);
+  const suggestion = trip.kind === 'trip' ? trip.suggestion : null;
   const [reason, setReason] = useState(REJECT_REASONS[0] ?? '');
   const [mode, setMode] = useState<'confirmar' | 'rechazar'>('confirmar');
   // The message follows the time/reason until it's edited by hand
@@ -203,6 +211,15 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, 
   const quickEta = (minutes: number) => {
     setEta(etaIn(minutes));
     setQuick(minutes);
+    setFromTrip(false);
+    setCustomMessage(null);
+  };
+
+  const tripEta = () => {
+    if (!suggestion) return;
+    setEta(suggestion.eta);
+    setQuick(null);
+    setFromTrip(true);
     setCustomMessage(null);
   };
 
@@ -223,6 +240,11 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, 
         return;
       }
       if (decided) return;
+      if (event.key === '0' && !typing && mode === 'confirmar' && suggestion) {
+        event.preventDefault();
+        tripEta();
+        return;
+      }
       const index = ['1', '2', '3', '4'].indexOf(event.key);
       if (index >= 0 && !typing && mode === 'confirmar') {
         event.preventDefault();
@@ -472,31 +494,48 @@ export function OrderDetail({ order, settings, now, drivers, onUpdated, onEdit, 
             </div>
 
             {mode === 'confirmar' ? (
-              <div className="dock-row">
-                <label htmlFor="eta" className="label">
-                  Sale aprox. a las
-                </label>
-                <input
-                  id="eta"
-                  className="eta-input"
-                  inputMode="numeric"
-                  placeholder="--:--"
-                  maxLength={5}
-                  autoComplete="off"
-                  aria-invalid={eta.length === 5 && !ETA_PATTERN.test(eta)}
-                  value={eta}
-                  onChange={(e) => {
-                    setEta(typeEta(e.target.value));
-                    setQuick(null);
-                    setCustomMessage(null);
-                  }}
-                />
-                {QUICK_MINUTES.map((minutes, index) => (
-                  <button key={minutes} className="choice lg" aria-pressed={quick === minutes} onClick={() => quickEta(minutes)}>
-                    +{minutes} <Kbd>{index + 1}</Kbd>
-                  </button>
-                ))}
-              </div>
+              <>
+                <div className="dock-row">
+                  <label htmlFor="eta" className="label">
+                    Sale aprox. a las
+                  </label>
+                  <input
+                    id="eta"
+                    className="eta-input"
+                    inputMode="numeric"
+                    placeholder="--:--"
+                    maxLength={5}
+                    autoComplete="off"
+                    aria-invalid={eta.length === 5 && !ETA_PATTERN.test(eta)}
+                    value={eta}
+                    onChange={(e) => {
+                      setEta(typeEta(e.target.value));
+                      setQuick(null);
+                      setFromTrip(false);
+                      setCustomMessage(null);
+                    }}
+                  />
+                  {suggestion && (
+                    <button className="choice lg" aria-pressed={fromTrip} title={suggestion.reason} onClick={tripEta}>
+                      {suggestion.eta} · con {suggestion.trip.stops.map((stop) => stop.number).sort((a, b) => a - b).map((number) => `#${number}`).join(', ')} <Kbd>0</Kbd>
+                    </button>
+                  )}
+                  {QUICK_MINUTES.map((minutes, index) => (
+                    <button key={minutes} className="choice lg" aria-pressed={quick === minutes} onClick={() => quickEta(minutes)}>
+                      +{minutes} <Kbd>{index + 1}</Kbd>
+                    </button>
+                  ))}
+                </div>
+                {suggestion ? (
+                  <p className="small muted" style={{ margin: 0 }}>
+                    Viaje sugerido: {suggestion.reason}
+                  </p>
+                ) : trip.kind === 'unlocated' ? (
+                  <p className="small muted" style={{ margin: 0 }}>
+                    Sin ubicación: no puedo sugerir viaje.
+                  </p>
+                ) : null}
+              </>
             ) : (
               <div className="dock-row">
                 <label htmlFor="reason" className="label">
