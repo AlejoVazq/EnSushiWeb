@@ -190,7 +190,6 @@ const jsonOf = <T>(value: T | string): T => (typeof value === 'string' ? (JSON.p
 
 const TOP_PRODUCTS = 5;
 const RECENT_ORDERS = 20;
-const ADDRESSES = 4;
 
 /** GET /api/local/clientes/[id]: their numbers, what they order most and their last orders */
 export const getClient = async (id: string): Promise<ClientDetail | null> => {
@@ -231,7 +230,7 @@ export const getClient = async (id: string): Promise<ClientDetail | null> => {
     const seen = addresses.get(key);
     addresses.set(key, { address: seen?.address ?? address, count: (seen?.count ?? 0) + 1, lastAt: seen?.lastAt ?? iso(order.created_at) });
   }
-  const ranked = [...addresses.values()].sort((a, b) => b.count - a.count || b.lastAt.localeCompare(a.lastAt)).slice(0, ADDRESSES);
+  const ranked = [...addresses.values()].sort((a, b) => b.count - a.count || b.lastAt.localeCompare(a.lastAt));
   const places = await placesFor(ranked.map((entry) => entry.address));
   const usual = ranked[0];
   const [contact] = await db.query<{ created_at: Date | string }>(

@@ -271,6 +271,33 @@ export interface ClientAddress {
   place: StaffPlace | null;
 }
 
+/** GET /api/local/direcciones: the delivery addresses of saved clients, to place them on the map one by one */
+export interface AddressToLocate {
+  address: string;
+  /** Deliveries to it (not rejected), any client */
+  count: number;
+  /** The saved clients who ask for it */
+  clients: { id: string; name: string }[];
+  place: StaffPlace;
+}
+
+export interface AddressesToLocate {
+  /** Not confirmed yet, the most asked first */
+  pending: AddressToLocate[];
+  /** How many are already confirmed */
+  confirmed: number;
+}
+
+/**
+ * POST /api/local/direcciones { from, to, clientId? }: fixes how an address is written in the orders (all of them, or
+ * that client's); answers the new one's place
+ */
+export interface AddressRename {
+  from: string;
+  to: string;
+  clientId?: string;
+}
+
 export interface ClientDetail extends ClientSummary {
   /** Up to 5, most ordered first (confirmed orders) */
   topProducts: ClientProduct[];
@@ -280,7 +307,7 @@ export interface ClientDetail extends ClientSummary {
   favorite: DiscountSection | null;
   /** The address they ask deliveries to the most, as typed; null if they never asked for one */
   usualAddress: string | null;
-  /** Up to 4 addresses of their deliveries (not rejected), the most asked first, with where each one is on the map */
+  /** Every address of their deliveries (not rejected), the most asked first, with where each one is on the map */
   addresses: ClientAddress[];
   /** ISO date of the last loyalty message sent to them, null if never */
   lastContactAt: string | null;

@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
-import type { ClientDetail, ClientSummary, OrderStatus, RecoverClient } from '../../../src/types/pedidos';
+import type { AddressesToLocate, ClientDetail, ClientSummary, OrderStatus, RecoverClient } from '../../../src/types/pedidos';
 import { formatPhone, formatPrice } from '../shared/textos';
 import { formatDay, shopDay, today } from '../shared/ventas';
 
 import { LoyaltyBlock, RecoverList } from './Loyalty';
+import { AddressEditor } from './Place';
 import { errorOf, Icon } from './ui';
 
 type Sort = 'ausencia' | 'nombre' | 'gastado';
@@ -44,11 +45,13 @@ interface ClientsProps {
 
 /** The saved clients: how long since each one ordered, how much and what; add and edit them */
 export function Clients({ openId, onOpen }: ClientsProps) {
+  const [locating, setLocating] = useState(false);
   if (openId) return <ClientPage id={openId} onBack={() => onOpen(null)} />;
-  return <ClientList onOpen={onOpen} />;
+  if (locating) return <LocateAddresses onBack={() => setLocating(false)} onOpen={onOpen} />;
+  return <ClientList onOpen={onOpen} onLocate={() => setLocating(true)} />;
 }
 
-function ClientList({ onOpen }: { onOpen: (id: string) => void }) {
+function ClientList({ onOpen, onLocate }: { onOpen: (id: string) => void; onLocate: () => void }) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('ausencia');
   const [clients, setClients] = useState<ClientSummary[] | null>(null);
@@ -89,6 +92,9 @@ function ClientList({ onOpen }: { onOpen: (id: string) => void }) {
           <p className="muted">Los que guardaste. Sus pedidos se suman solos por el celular, también los de la web.</p>
         </div>
         <div className="end inline">
+          <button className="btn" onClick={onLocate}>
+            Ubicar direcciones
+          </button>
           <button className="btn primary" onClick={() => setAdding(true)} disabled={adding}>
             <Icon name="plus" size="sm" />
             Agregar cliente
@@ -297,13 +303,37 @@ function ClientPage({ id, onBack }: { id: string; onBack: () => void }) {
           </dl>
           <p className="muted small">
             Solo cuentan los pedidos confirmados.
-            {client.usualAddress && (
-              <>
-                {' '}
-                Dirección donde más pide: <b>{client.usualAddress}</b>.
-              </>
-            )}
           </p>
+
+          {client.addresses.length > 0 && (
+            <section className="block">
+              <div className="block-head">
+                <h2>Direcciones</h2>
+                <span className="muted small">
+                  {client.addresses.length === 1 ? 'la única donde pidió' : `${client.addresses.length}, la que más pide primero`}
+                </span>
+              </div>
+              {client.addresses.map((entry, index) => (
+                <AddressEditor
+                  key={entry.address}
+                  address={entry.address}
+                  place={entry.place}
+                  clientId={client.id}
+                  highlight={index === 0 && client.addresses.length > 1 ? 'La que más pide' : undefined}
+                  detail={`${entry.count === 1 ? '1 envío' : `${entry.count} envíos`} · el último ${formatDay(shopDay(entry.lastAt))}`}
+                  onChanged={(address, place) => {
+                    if (address !== entry.address) setVersion((v) => v + 1);
+                    else
+                      setClient((current) =>
+                        current
+                          ? { ...current, addresses: current.addresses.map((other) => (other.address === entry.address ? { ...other, place } : other)) }
+                          : current,
+                      );
+                  }}
+                />
+              ))}
+            </section>
+          )}
 
           <LoyaltyBlock key={client.id} client={client} onSent={() => setVersion((v) => v + 1)} />
 
@@ -353,6 +383,89 @@ function ClientPage({ id, onBack }: { id: string; onBack: () => void }) {
           </section>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * "Ubicar direcciones": every saved client's delivery address that isn't confirmed on the map yet, the most asked
+ * first, to paste each one's spot from Google Maps (or fix how it's written). Tedious once; after that the new ones
+ * come up in each order.
+ */
+function LocateAddresses({ onBack, onOpen }: { onBack: () => void; onOpen: (id: string) => void }) {
+  const [data, setData] = useState<AddressesToLocate | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Confirmed here: they stay on the list (marked) until the screen is opened again, so nothing jumps
+  const [done, setDone] = useState<Set<string>>(new Set());
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    let stale = false;
+    void window.ensushi.api('GET', '/api/local/direcciones').then((response) => {
+      if (stale) return;
+      if (response.status === 200) {
+        setData(response.data as AddressesToLocate);
+        setError(null);
+      } else setError(errorOf(response, 'No se pudieron cargar las direcciones.'));
+    });
+    return () => {
+      stale = true;
+    };
+  }, [version]);
+
+  const left = data ? data.pending.filter((entry) => !done.has(entry.address)).length : 0;
+
+  return (
+    <div className="page">
+      <div>
+        <button className="btn sm ghost" onClick={onBack}>
+          ← Clientes
+        </button>
+      </div>
+      <div className="page-head">
+        <div>
+          <h1>Ubicar direcciones</h1>
+          <p className="muted">
+            {data
+              ? left === 0
+                ? `Todas las direcciones de los clientes están confirmadas (${data.confirmed + done.size}).`
+                : `Faltan ${left} · ${data.confirmed + done.size} confirmadas. Buscá cada una en Google Maps, copiá el link (Compartir) y pegalo.`
+              : 'Cargando…'}
+          </p>
+        </div>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {data?.pending.map((entry) => (
+        <AddressEditor
+          key={entry.address}
+          address={entry.address}
+          place={entry.place}
+          detail={
+            <>
+              {entry.count === 1 ? '1 envío' : `${entry.count} envíos`} ·{' '}
+              {entry.clients.map((client, index) => (
+                <span key={client.id}>
+                  {index > 0 && ', '}
+                  <button className="row-link" onClick={() => onOpen(client.id)}>
+                    {client.name}
+                  </button>
+                </span>
+              ))}
+            </>
+          }
+          onChanged={(address, place) => {
+            if (address !== entry.address) {
+              setDone(new Set());
+              setVersion((v) => v + 1);
+              return;
+            }
+            setData((current) =>
+              current ? { ...current, pending: current.pending.map((other) => (other.address === address ? { ...other, place } : other)) } : current,
+            );
+            if (place.status === 'confirmada') setDone((current) => new Set(current).add(address));
+          }}
+        />
+      ))}
     </div>
   );
 }

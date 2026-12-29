@@ -1,4 +1,5 @@
 import { currentStaffUser, error, json, ordersByAppEnabled, readJson } from '@/server/http';
+import { isShopAddress } from '@/server/addresses';
 import { confirmPlace, locate } from '@/server/places';
 
 /**
@@ -13,6 +14,8 @@ export async function POST(request: Request) {
   const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
   const address = typeof record.address === 'string' ? record.address.trim().slice(0, 160) : '';
   if (!address) return error('Falta la dirección.', 400);
+  // The shop's own spot: only the admin moves it
+  if (isShopAddress(address) && staff.role !== 'admin') return error('La ubicación del local la corrige el administrador.', 403);
   if (record.action === 'buscar') {
     try {
       return json(await locate(address, true));

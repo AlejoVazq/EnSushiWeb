@@ -18,13 +18,15 @@ interface MapScreenProps {
   orders: readonly StaffOrder[];
   server: string;
   onOpen: (orderId: string) => void;
+  /** Only the admin fixes the shop's spot */
+  canFixShop: boolean;
 }
 
 /**
  * "Mapa": tonight's deliveries on the map of Arrecifes, colored by how each one is going, the shop, and the drivers
  * who share where they are. Next to it, the list (the ones not on the map first, to locate them).
  */
-export function MapScreen({ orders, server, onOpen }: MapScreenProps) {
+export function MapScreen({ orders, server, onOpen, canFixShop }: MapScreenProps) {
   const [map, setMap] = useState<StaffMap | null>(null);
   const [filter, setFilter] = useState<Filter>('pendientes');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -125,7 +127,7 @@ export function MapScreen({ orders, server, onOpen }: MapScreenProps) {
           label="Mapa de los envíos de hoy"
         />
         <div className="map-side">
-          {map?.shopPlace && <ShopPlace place={map.shopPlace} onSaved={(shopPlace) => setMap((current) => (current ? withShop(current, shopPlace) : current))} />}
+          {canFixShop && map?.shopPlace && <ShopPlace place={map.shopPlace} onSaved={(shopPlace) => setMap((current) => (current ? withShop(current, shopPlace) : current))} />}
           {unlocated.length > 0 && (
             <section className="block" style={{ gap: 10, padding: 14 }}>
               <h2 style={{ margin: 0, fontSize: 16 }}>Sin ubicar en el mapa</h2>

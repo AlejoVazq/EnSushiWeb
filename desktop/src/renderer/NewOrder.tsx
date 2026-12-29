@@ -333,7 +333,8 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
       if (stale || response.status !== 200) return;
       const detail = response.data as ClientDetail;
       const candidates = Array.isArray(detail.addresses) ? detail.addresses : [];
-      setClientAddresses(candidates);
+      // Their four most asked are enough to choose from here (Clientes has all of them)
+      setClientAddresses(candidates.slice(0, 4));
       if (deliveryRef.current === 'delivery') fillAddress(candidates);
     });
     return () => {

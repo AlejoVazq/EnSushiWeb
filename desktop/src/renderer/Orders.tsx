@@ -672,7 +672,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
           {panel === 'codigos' && <DiscountCodes />}
           {panel === 'ventas' && role === 'admin' && <Sales />}
           {panel === 'stock' && role === 'admin' && <Stock onLow={setLowStock} />}
-          {panel === 'mapa' && <MapScreen orders={orders} server={settings.serverUrl} onOpen={openOrder} />}
+          {panel === 'mapa' && <MapScreen orders={orders} server={settings.serverUrl} onOpen={openOrder} canFixShop={role === 'admin'} />}
           {panel === 'repartir' && username && <DeliveryApp username={username} server={settings.serverUrl} embedded onLoggedOut={onLoggedOut} />}
           {panel === 'clientes' && <Clients openId={clientId} onOpen={setClientId} />}
           {panel === 'ajustes' && <SettingsPanel settings={settings} onSaved={onSettingsSaved} />}
