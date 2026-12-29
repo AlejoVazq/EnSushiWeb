@@ -384,15 +384,22 @@ const ORDER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 
 /**
  * DELETE /api/local/pedidos/[id] (behind the Ventas PIN): gone for good, from Ventas, Caja and the client's history,
- * and a discount code it used gets that use back. Its number isn't given again. False if it didn't exist.
+ * and a discount code it used gets that use back. If it was the last number, the next order takes it again (owner,
+ * 2026-12-29: a cancelled #234 leaves the next one as #234); a number in the middle stays unused. False if it didn't exist.
  */
 export const deleteOrder = async (orderId: string): Promise<boolean> => {
   if (!ORDER_ID_PATTERN.test(orderId)) return false;
   const db = await getDb();
   // What it took from the stock goes back first
   const rows = await db.transaction(async (tx) => {
+    // No order can be created meanwhile (and one being created is waited for), so the numbering can be set back safely
+    await tx.query('LOCK TABLE orders IN SHARE ROW EXCLUSIVE MODE');
     await setOrderPacked(tx, orderId, null, null, 'Pedido eliminado');
-    return tx.query<{ id: string }>('DELETE FROM orders WHERE id = $1 RETURNING id', [orderId]);
+    const deleted = await tx.query<{ id: string }>('DELETE FROM orders WHERE id = $1 RETURNING id', [orderId]);
+    if (deleted.length > 0) {
+      await tx.query(`SELECT setval(pg_get_serial_sequence('orders', 'number'), COALESCE((SELECT max(number) FROM orders), 0) + 1, false)`);
+    }
+    return deleted;
   });
   return rows.length > 0;
 };
