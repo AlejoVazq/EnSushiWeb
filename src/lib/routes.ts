@@ -1,7 +1,7 @@
 /**
  * Suggested delivery trips: which confirmed deliveries can go out together (at most 4, the driver's box) and in what
- * order to visit them. Only a help to decide: nothing is saved or assigned. Straight-line distances with a streets
- * factor; no routing service. Design: docs/superpowers/specs/2026-12-29-repartos-sugeridos-design.md.
+ * order to visit them. Only a help to decide: nothing is saved or assigned. Distances by the real streets when the
+ * app has them (`src/lib/streets.ts`); until then, straight lines with a streets factor. Design: docs/superpowers/specs/2026-12-29-repartos-sugeridos-design.md.
  * No imports: the shop's app (desktop/) includes this file as is.
  */
 
@@ -40,7 +40,7 @@ export interface Trip {
   eta: string;
   /** In visiting order */
   stops: RouteStop[];
-  /** Shop → stops, by streets (estimated), without the way back */
+  /** Shop → stops, by streets, without the way back */
   meters: number;
   driver: string | null;
   /** Why these go together, in a line */
@@ -55,6 +55,9 @@ export interface TripSuggestion {
   extraMeters: number;
   reason: string;
 }
+
+/** Meters from one point to another. Not always the same both ways: one-way streets */
+export type Distance = (from: Point, to: Point) => number;
 
 /** Meters between two points by streets (estimated) */
 export const streetMeters = (a: Point, b: Point): number => {
@@ -73,11 +76,11 @@ export const minutesOf = (eta: string): number | null => {
   return hours < 24 && minutes < 60 ? hours * 60 + minutes : null;
 };
 
-const lengthOf = (shop: Point, stops: readonly RouteStop[]): number => {
+const lengthOf = (shop: Point, stops: readonly RouteStop[], distance: Distance): number => {
   let total = 0;
   let from: Point = shop;
   for (const stop of stops) {
-    total += streetMeters(from, stop);
+    total += distance(from, stop);
     from = stop;
   }
   return total;
@@ -87,10 +90,10 @@ const permutations = <T>(items: readonly T[]): T[][] =>
   items.length <= 1 ? [[...items]] : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]));
 
 /** The shortest visiting order from the shop (at most 4 stops: 24 orders to try) */
-export const bestOrder = (shop: Point, stops: readonly RouteStop[]): { stops: RouteStop[]; meters: number } => {
-  let best = { stops: [...stops], meters: lengthOf(shop, stops) };
+export const bestOrder = (shop: Point, stops: readonly RouteStop[], distance: Distance = streetMeters): { stops: RouteStop[]; meters: number } => {
+  let best = { stops: [...stops], meters: lengthOf(shop, stops, distance) };
   for (const order of permutations(stops)) {
-    const meters = lengthOf(shop, order);
+    const meters = lengthOf(shop, order, distance);
     if (meters < best.meters - 0.01) best = { stops: order, meters };
   }
   return best;
@@ -105,22 +108,23 @@ export const formatMeters = (meters: number): string => {
 };
 
 /** The stop of the trip closest to a point */
-const nearestStop = (stops: readonly RouteStop[], point: Point): { stop: RouteStop; meters: number } | null => {
+const nearestStop = (stops: readonly RouteStop[], point: Point, distance: Distance): { stop: RouteStop; meters: number } | null => {
   let best: { stop: RouteStop; meters: number } | null = null;
   for (const stop of stops) {
-    const meters = streetMeters(stop, point);
+    const meters = distance(stop, point);
     if (!best || meters < best.meters) best = { stop, meters };
   }
   return best;
 };
 
-const reasonOf = (stops: readonly RouteStop[]): string => {
+/** `stops` in visiting order */
+const reasonOf = (stops: readonly RouteStop[], distance: Distance): string => {
   if (stops.length === 1) return 'Solo: ningún otro envío le queda cerca a esa hora.';
   let farthest = 0;
-  for (let i = 1; i < stops.length; i++) farthest = Math.max(farthest, streetMeters(stops[i - 1]!, stops[i]!));
+  for (let i = 1; i < stops.length; i++) farthest = Math.max(farthest, distance(stops[i - 1]!, stops[i]!));
   const times = stops.map((stop) => stop.eta).sort();
   const span = times[0] === times[times.length - 1] ? `salen a las ${times[0]}` : `salen entre las ${times[0]} y las ${times[times.length - 1]}`;
-  return `Paradas a ${formatMeters(farthest)} o menos una de otra, ${span}.`;
+  return `Paradas a ${formatMeters(farthest)} o menos una de la siguiente, ${span}.`;
 };
 
 interface Draft {
@@ -136,7 +140,7 @@ interface Draft {
  * a close time and the same driver (or none) that it adds the least route to, up to MAX_DETOUR_M; otherwise it starts
  * a trip. Stops without a valid time are left out.
  */
-export const planTrips = (shop: Point, stops: readonly RouteStop[]): Trip[] => {
+export const planTrips = (shop: Point, stops: readonly RouteStop[], distance: Distance = streetMeters): Trip[] => {
   const sorted = stops
     .map((stop) => ({ stop, minutes: minutesOf(stop.eta) }))
     .filter((entry): entry is { stop: RouteStop; minutes: number } => entry.minutes !== null)
@@ -148,7 +152,7 @@ export const planTrips = (shop: Point, stops: readonly RouteStop[]): Trip[] => {
       if (draft.stops.length >= MAX_STOPS) continue;
       if (minutes - draft.firstMinutes > TIME_WINDOW_MIN) continue;
       if (!driversMatch(draft.driver, stop.driver)) continue;
-      const next = bestOrder(shop, [...draft.stops, stop]);
+      const next = bestOrder(shop, [...draft.stops, stop], distance);
       const extra = next.meters - draft.meters;
       if (extra > MAX_DETOUR_M) continue;
       if (!best || extra < best.extra - 0.01) best = { draft, extra, ordered: next.stops, meters: next.meters };
@@ -159,7 +163,7 @@ export const planTrips = (shop: Point, stops: readonly RouteStop[]): Trip[] => {
       best.draft.meters = best.meters;
       best.draft.driver ??= stop.driver;
     } else {
-      drafts.push({ stops: [stop], ordered: [stop], meters: streetMeters(shop, stop), firstMinutes: minutes, driver: stop.driver });
+      drafts.push({ stops: [stop], ordered: [stop], meters: distance(shop, stop), firstMinutes: minutes, driver: stop.driver });
     }
   }
   return drafts.map((draft) => {
@@ -171,7 +175,7 @@ export const planTrips = (shop: Point, stops: readonly RouteStop[]): Trip[] => {
       stops: draft.ordered,
       meters: draft.meters,
       driver: draft.driver,
-      reason: reasonOf(draft.stops),
+      reason: reasonOf(draft.ordered, distance),
     };
   });
 };
@@ -181,21 +185,21 @@ export const planTrips = (shop: Point, stops: readonly RouteStop[]): Trip[] => {
  * at most MAX_DETOUR_M more, and leaving at least MIN_LEAD_MIN from now. Before suggesting it, the trips are planned
  * again with the order at that time, so the map then shows what the button promised. null if no trip works.
  */
-export const suggestTrip = (shop: Point, stops: readonly RouteStop[], candidate: Omit<RouteStop, 'eta'>, nowMinutes: number): TripSuggestion | null => {
+export const suggestTrip = (shop: Point, stops: readonly RouteStop[], candidate: Omit<RouteStop, 'eta'>, nowMinutes: number, distance: Distance = streetMeters): TripSuggestion | null => {
   const others = stops.filter((stop) => stop.id !== candidate.id);
-  const options = planTrips(shop, others)
+  const options = planTrips(shop, others, distance)
     .filter((trip) => {
       const minutes = minutesOf(trip.eta);
       return minutes !== null && minutes >= nowMinutes + MIN_LEAD_MIN && trip.stops.length < MAX_STOPS && driversMatch(trip.driver, candidate.driver);
     })
-    .map((trip) => ({ trip, extra: bestOrder(shop, [...trip.stops, { ...candidate, eta: trip.eta }]).meters - trip.meters }))
+    .map((trip) => ({ trip, extra: bestOrder(shop, [...trip.stops, { ...candidate, eta: trip.eta }], distance).meters - trip.meters }))
     .filter((option) => option.extra <= MAX_DETOUR_M)
     .sort((a, b) => a.extra - b.extra || a.trip.eta.localeCompare(b.trip.eta));
   for (const { trip, extra } of options) {
-    const placed = planTrips(shop, [...others, { ...candidate, eta: trip.eta }]);
+    const placed = planTrips(shop, [...others, { ...candidate, eta: trip.eta }], distance);
     const landed = placed.find((planned) => planned.stops.some((stop) => stop.id === candidate.id));
     if (!landed || !trip.stops.every((stop) => landed.stops.some((planned) => planned.id === stop.id))) continue;
-    const near = nearestStop(trip.stops, candidate);
+    const near = nearestStop(trip.stops, candidate, distance);
     return {
       trip,
       eta: trip.eta,

@@ -8,6 +8,7 @@ import { shopDay, today } from '../shared/ventas';
 import { describeCollection } from './Delivery';
 import { orderPin, shopPin } from './mapPins';
 import { MapView, type MapPin } from './MapView';
+import { useStreets } from './streets';
 import { stopIndex, tripColor, TripList, tripRoutes, tripsOf } from './trips';
 import { errorOf } from './ui';
 
@@ -187,6 +188,7 @@ export function DeliveryApp({ username, server, embedded = false, onLoggedOut }:
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const streets = useStreets();
   const name = driverName(username);
 
   const refresh = useCallback(async () => {
@@ -240,8 +242,8 @@ export function DeliveryApp({ username, server, embedded = false, onLoggedOut }:
   const location = useShareLocation(onTheWay.length > 0);
 
   // Suggested trips among the ones still to take out (theirs and nobody's)
-  const trips = useMemo(() => tripsOf(deliveries, map), [deliveries, map]);
-  const routes = useMemo(() => tripRoutes(trips, map), [trips, map]);
+  const trips = useMemo(() => tripsOf(deliveries, map, streets), [deliveries, map, streets]);
+  const routes = useMemo(() => tripRoutes(trips, map, streets), [trips, map, streets]);
   const inTrip = useMemo(() => stopIndex(trips), [trips]);
 
   const pins = useMemo(() => {
@@ -369,6 +371,7 @@ export function DeliveryApp({ username, server, embedded = false, onLoggedOut }:
             server={server}
             pins={pins}
             routes={routes}
+            activeRouteId={selectedId ? (inTrip.get(selectedId)?.trip.id ?? null) : null}
             selectedId={selectedId}
             onSelect={(id) => setSelectedId(id === 'me' || id === 'local' ? null : id)}
             fitKey={`delivery:${pins.length > 1}:${map !== null}`}

@@ -1,4 +1,5 @@
-import { formatMeters, nowMinutesOf, planTrips, suggestTrip, type RouteStop, type Trip, type TripSuggestion } from '../../../src/lib/routes';
+import { formatMeters, nowMinutesOf, planTrips, streetMeters, suggestTrip, type Distance, type Point, type RouteStop, type Trip, type TripSuggestion } from '../../../src/lib/routes';
+import type { Streets } from '../../../src/lib/streets';
 import type { StaffMap, StaffOrder } from '../../../src/types/pedidos';
 import { shopDay, today } from '../shared/ventas';
 
@@ -7,8 +8,17 @@ import type { MapRoute } from './MapView';
 /** Trip colors on the map: none of them is a status color (grafito, gray, turquoise) */
 const TRIP_COLORS = ['#cc1222', '#d9730d', '#7b4bb7', '#2f6fd0', '#c2185b', '#6b8e23'] as const;
 
+/** A door farther than this from its street gets a dashed line to it */
+const DOOR_GAP_M = 30;
+
 /** A trip's color comes from its first order's number, so it doesn't change when another trip appears */
 export const tripColor = (trip: Trip): string => TRIP_COLORS[trip.number % TRIP_COLORS.length]!;
+
+/** By the real streets; estimated while they load, or for a spot outside the town's network */
+const distanceBy =
+  (streets: Streets | null): Distance =>
+  (from, to) =>
+    streets?.meters(from, to) ?? streetMeters(from, to);
 
 const shopPoint = (map: StaffMap | null) => (map?.shop ? { lat: map.shop.lat, lng: map.shop.lng } : null);
 
@@ -20,34 +30,53 @@ const routeStopOf = (order: StaffOrder, day: string): RouteStop | null => {
 };
 
 /** Tonight's suggested trips for these orders (empty until the shop's spot is known) */
-export const tripsOf = (orders: readonly StaffOrder[], map: StaffMap | null): Trip[] => {
+export const tripsOf = (orders: readonly StaffOrder[], map: StaffMap | null, streets: Streets | null): Trip[] => {
   const shop = shopPoint(map);
   if (!shop) return [];
   const day = today();
   return planTrips(
     shop,
     orders.map((order) => routeStopOf(order, day)).filter((stop): stop is RouteStop => stop !== null),
+    distanceBy(streets),
   );
 };
 
 /** The trip a not-yet-confirmed delivery could join, or why there's none */
 export type SuggestionResult = { kind: 'trip'; suggestion: TripSuggestion } | { kind: 'unlocated' } | { kind: 'none' };
 
-export const suggestionFor = (order: StaffOrder, orders: readonly StaffOrder[], map: StaffMap | null, now: Date): SuggestionResult => {
+export const suggestionFor = (order: StaffOrder, orders: readonly StaffOrder[], map: StaffMap | null, streets: Streets | null, now: Date): SuggestionResult => {
   const shop = shopPoint(map);
   if (order.deliveryMethod !== 'delivery' || order.status !== 'nuevo' || !shop) return { kind: 'none' };
   if (!order.place || order.place.lat === null || order.place.lng === null) return { kind: 'unlocated' };
   const day = today();
   const stops = orders.map((other) => routeStopOf(other, day)).filter((stop): stop is RouteStop => stop !== null);
-  const suggestion = suggestTrip(shop, stops, { id: order.id, number: order.number, driver: order.driver, lat: order.place.lat, lng: order.place.lng }, nowMinutesOf(now));
+  const candidate = { id: order.id, number: order.number, driver: order.driver, lat: order.place.lat, lng: order.place.lng };
+  const suggestion = suggestTrip(shop, stops, candidate, nowMinutesOf(now), distanceBy(streets));
   return suggestion ? { kind: 'trip', suggestion } : { kind: 'none' };
 };
 
-/** The lines to draw: shop → each stop in order */
-export const tripRoutes = (trips: readonly Trip[], map: StaffMap | null): MapRoute[] => {
+/** The lines to draw: shop → each stop in order, by the streets (straight and dashed where they aren't known) */
+export const tripRoutes = (trips: readonly Trip[], map: StaffMap | null, streets: Streets | null): MapRoute[] => {
   const shop = shopPoint(map);
   if (!shop) return [];
-  return trips.map((trip) => ({ id: trip.id, color: tripColor(trip), points: [shop, ...trip.stops.map((stop) => ({ lat: stop.lat, lng: stop.lng }))] }));
+  return trips.map((trip) => {
+    const streetLines: Point[][] = [];
+    const straightLines: Point[][] = [];
+    let from: Point = shop;
+    for (const { lat, lng } of trip.stops) {
+      const to = { lat, lng };
+      const route = streets?.route(from, to);
+      if (route) {
+        streetLines.push(route.points);
+        // From the street to the door, when it isn't right there
+        for (const [door, street] of [[from, route.points[0]!], [to, route.points[route.points.length - 1]!]] as const) {
+          if (streetMeters(door, street) > DOOR_GAP_M) straightLines.push([door, street]);
+        }
+      } else straightLines.push([from, to]);
+      from = to;
+    }
+    return { id: trip.id, color: tripColor(trip), streets: streetLines, straight: straightLines };
+  });
 };
 
 /** Which trip and stop each order is in, for the pins' titles and the cards */

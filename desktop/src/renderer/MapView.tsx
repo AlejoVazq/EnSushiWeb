@@ -21,11 +21,16 @@ export interface MapPin {
   ring?: string;
 }
 
-/** A suggested trip's line: the shop, then each stop in order */
+type Line = readonly { lat: number; lng: number }[];
+
+/** A suggested trip's line, from the shop through each stop in order */
 export interface MapRoute {
   id: string;
   color: string;
-  points: readonly { lat: number; lng: number }[];
+  /** By the streets, one line per stop */
+  streets: readonly Line[];
+  /** Straight and dashed: from a street to a door, or a stretch whose streets aren't known */
+  straight: readonly Line[];
 }
 
 interface MapViewProps {
@@ -34,6 +39,8 @@ interface MapViewProps {
   pins: readonly MapPin[];
   /** Lines drawn under the pins (suggested trips) */
   routes?: readonly MapRoute[];
+  /** The trip to bring forward; the others fade */
+  activeRouteId?: string | null;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   /** Changing it fits the view to the pins again (first load, another filter); moving the map by hand stays otherwise */
@@ -44,6 +51,44 @@ interface MapViewProps {
 }
 
 const NO_ROUTES: readonly MapRoute[] = [];
+
+/** An arrow this often along a line, at the zoom where a block is easy to see */
+const ARROW_EVERY_PX = 110;
+
+/** Between the lines (400) and the pins (600) */
+const ARROW_PANE = 'route-arrows';
+
+const latLngs = (line: Line) => line.map((point) => [point.lat, point.lng] as [number, number]);
+
+/** Small arrows along the lines: which way the trip goes (it may use the same street twice) */
+const addArrows = (map: L.Map, group: L.LayerGroup, route: MapRoute) => {
+  const zoom = map.getZoom();
+  let untilNext = ARROW_EVERY_PX / 2;
+  for (const line of route.streets) {
+    for (let i = 1; i < line.length; i += 1) {
+      const a = map.project(line[i - 1]!, zoom);
+      const b = map.project(line[i]!, zoom);
+      const length = a.distanceTo(b);
+      const degrees = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+      let at = untilNext;
+      for (; at <= length; at += ARROW_EVERY_PX) {
+        const spot = map.unproject(a.add(b.subtract(a).multiplyBy(at / length)), zoom);
+        L.marker(spot, {
+          icon: L.divIcon({
+            className: 'route-arrow',
+            html: `<svg viewBox="0 0 12 12" width="12" height="12" style="transform:rotate(${degrees.toFixed(0)}deg)"><path d="M4 2.5 8 6 4 9.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+            iconSize: [12, 12],
+            iconAnchor: [6, 6],
+          }),
+          pane: ARROW_PANE,
+          interactive: false,
+          keyboard: false,
+        }).addTo(group);
+      }
+      untilNext = at - length;
+    }
+  }
+};
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
@@ -64,7 +109,7 @@ const iconOf = (pin: MapPin, selected: boolean): L.DivIcon => {
  * A Leaflet map of Arrecifes with pins. The tiles come from OpenStreetMap through our server (`/api/mapa`), with the
  * attribution OSM asks for always visible.
  */
-export function MapView({ server, pins, routes = NO_ROUTES, selectedId = null, onSelect, fitKey = '', label, className }: MapViewProps) {
+export function MapView({ server, pins, routes = NO_ROUTES, activeRouteId = null, selectedId = null, onSelect, fitKey = '', label, className }: MapViewProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -86,6 +131,7 @@ export function MapView({ server, pins, routes = NO_ROUTES, selectedId = null, o
       attributionControl: true,
     });
     created.attributionControl.setPrefix(false);
+    created.createPane(ARROW_PANE).style.zIndex = '450';
     L.tileLayer(tileTemplate(server), { minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM, attribution: MAP_ATTRIBUTION, crossOrigin: false }).addTo(created);
     lines.current = L.layerGroup().addTo(created);
     layer.current = L.layerGroup().addTo(created);
@@ -124,23 +170,38 @@ export function MapView({ server, pins, routes = NO_ROUTES, selectedId = null, o
     if (fitted.current !== fitKey && pins.length > 0) {
       fitted.current = fitKey;
       if (pins.length === 1) current.setView([pins[0]!.lat, pins[0]!.lng], 16);
-      else current.fitBounds(L.latLngBounds(pins.map((pin) => [pin.lat, pin.lng] as [number, number])).pad(0.2), { maxZoom: 16 });
+      else current.fitBounds(L.latLngBounds(pins.map((pin) => [pin.lat, pin.lng] as [number, number])).pad(0.1), { maxZoom: 16 });
     }
   }, [pins, selectedId, fitKey]);
 
-  // The trips' lines, every time they change
+  // The trips' lines, every time they change; the arrows again at each zoom, to keep them evenly apart
   useEffect(() => {
     const group = lines.current;
-    if (!group) return;
-    group.clearLayers();
-    for (const route of routes) {
-      if (route.points.length < 2) continue;
-      L.polyline(
-        route.points.map((point) => [point.lat, point.lng] as [number, number]),
-        { color: route.color, weight: 5, opacity: 0.85, lineCap: 'round', lineJoin: 'round', interactive: false },
-      ).addTo(group);
-    }
-  }, [routes]);
+    const current = map.current;
+    if (!group || !current) return;
+    const active = routes.some((route) => route.id === activeRouteId) ? activeRouteId : null;
+    // The chosen trip last: over the others
+    const ordered = [...routes].sort((a, b) => Number(a.id === active) - Number(b.id === active));
+    const draw = () => {
+      group.clearLayers();
+      for (const route of ordered) {
+        const faded = active !== null && route.id !== active;
+        const shared = { lineCap: 'round', lineJoin: 'round', interactive: false } as const;
+        for (const line of route.straight) {
+          L.polyline(latLngs(line), { ...shared, color: route.color, weight: 3, dashArray: '2 8', opacity: faded ? 0.3 : 0.9 }).addTo(group);
+        }
+        // A white edge under each line, so it reads over the map and over another trip
+        if (!faded) for (const line of route.streets) L.polyline(latLngs(line), { ...shared, color: '#fff', weight: 9, opacity: 0.9 }).addTo(group);
+        for (const line of route.streets) L.polyline(latLngs(line), { ...shared, color: route.color, weight: 6, opacity: faded ? 0.3 : 1 }).addTo(group);
+        if (!faded) addArrows(current, group, route);
+      }
+    };
+    draw();
+    current.on('zoomend', draw);
+    return () => {
+      current.off('zoomend', draw);
+    };
+  }, [routes, activeRouteId]);
 
   // The chosen pin comes into view
   useEffect(() => {

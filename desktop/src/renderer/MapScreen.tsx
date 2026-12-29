@@ -7,6 +7,7 @@ import { shopDay, today } from '../shared/ventas';
 import { describeCollection } from './Delivery';
 import { deliveryKind, driverPin, isLocated, KIND_LABELS, orderPin, shopPin } from './mapPins';
 import { MapView, type MapPin } from './MapView';
+import { useStreets } from './streets';
 import { stopIndex, tripColor, TripList, tripRoutes, tripsOf } from './trips';
 import { errorOf } from './ui';
 
@@ -31,6 +32,7 @@ export function MapScreen({ orders, server, onOpen, canFixShop }: MapScreenProps
   const [map, setMap] = useState<StaffMap | null>(null);
   const [filter, setFilter] = useState<Filter>('pendientes');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const streets = useStreets();
 
   useEffect(() => {
     let active = true;
@@ -59,8 +61,8 @@ export function MapScreen({ orders, server, onOpen, canFixShop }: MapScreenProps
   const unlocated = deliveries.filter((order) => !isLocated(order));
 
   // Suggested trips for the confirmed deliveries that haven't left
-  const trips = useMemo(() => tripsOf(orders, map), [orders, map]);
-  const routes = useMemo(() => tripRoutes(trips, map), [trips, map]);
+  const trips = useMemo(() => tripsOf(orders, map, streets), [orders, map, streets]);
+  const routes = useMemo(() => tripRoutes(trips, map, streets), [trips, map, streets]);
   const inTrip = useMemo(() => stopIndex(trips), [trips]);
 
   const pins = useMemo(() => {
@@ -129,6 +131,7 @@ export function MapScreen({ orders, server, onOpen, canFixShop }: MapScreenProps
           server={server}
           pins={pins}
           routes={routes}
+          activeRouteId={selectedId ? (inTrip.get(selectedId)?.trip.id ?? null) : null}
           selectedId={selectedId}
           onSelect={(id) => setSelectedId(id.startsWith('driver:') || id === 'local' ? null : id)}
           fitKey={`${filter}:${located.length > 0}:${map !== null}`}

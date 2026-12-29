@@ -18,6 +18,7 @@ import { Stock } from './Stock';
 import { MapScreen } from './MapScreen';
 import { DeliveryApp } from './DeliveryApp';
 import { SettingsPanel } from './SettingsPanel';
+import { useStreets } from './streets';
 import { suggestionFor } from './trips';
 import { Icon, isTyping, type IconName } from './ui';
 
@@ -121,6 +122,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [lowStock, setLowStock] = useState(0);
   // Something that failed after saving a new order (its client)
   const [createdWarning, setCreatedWarning] = useState<string | null>(null);
+  const streets = useStreets();
   // The shop's spot, for the suggested trip when confirming a delivery (it rarely changes: asked now and then)
   const [shopMap, setShopMap] = useState<StaffMap | null>(null);
   useEffect(() => {
@@ -645,7 +647,7 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
                   order={selected}
                   settings={settings}
                   now={now}
-                  trip={suggestionFor(selected, orders, shopMap, new Date(now))}
+                  trip={suggestionFor(selected, orders, shopMap, streets, new Date(now))}
                   drivers={drivers}
                   onUpdated={replaceOrder}
                   onDeleted={removeOrder}
