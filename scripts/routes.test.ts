@@ -111,3 +111,18 @@ test('the candidate is not compared with itself if it is already in the list', (
   assert.ok(suggestion);
   assert.deepEqual(ids(suggestion.trip.stops), [1]);
 });
+
+test('a house on the way to a farther one goes in the same trip, whichever order came first', () => {
+  // As it happened with #232 and #233: 900 m and 2,2 km from the shop, by the same street
+  for (const [first, second] of [[6, 15], [15, 6]] as const) {
+    const trips = planTrips(shop, [stop(232, '21:00', first, 0), stop(233, '21:00', second, 0)]);
+    assert.equal(trips.length, 1);
+    assert.deepEqual(trips[0]!.stops.map((s) => s.lat), [shop.lat + 0.006, shop.lat + 0.015]);
+  }
+});
+
+test('the suggested time also counts the detour, not the longer way', () => {
+  const suggestion = suggestTrip(shop, [stop(1, '21:30', 6, 0)], { id: 'n', number: 9, driver: null, lat: shop.lat + 0.015, lng: shop.lng }, 20 * 60);
+  assert.equal(suggestion?.eta, '21:30');
+  assert.ok(suggestion.extraMeters < 1);
+});

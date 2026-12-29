@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import { useEffect, useRef } from 'react';
 
+import { separateLines, type XY } from '../../../src/lib/lanes';
 import { MAP_ATTRIBUTION, MAP_BOUNDS, MAP_CENTER, MAX_ZOOM, MIN_ZOOM, tileTemplate } from '../../../src/lib/mapTiles';
 
 /** How a point looks: the shop, a delivery by how it's going, a driver, or "you" on the driver's phone */
@@ -55,19 +56,21 @@ const NO_ROUTES: readonly MapRoute[] = [];
 /** An arrow this often along a line, at the zoom where a block is easy to see */
 const ARROW_EVERY_PX = 110;
 
+/** Trips on the same street are drawn this far apart */
+const LANE_PX = 8;
+
 /** Between the lines (400) and the pins (600) */
 const ARROW_PANE = 'route-arrows';
 
 const latLngs = (line: Line) => line.map((point) => [point.lat, point.lng] as [number, number]);
 
 /** Small arrows along the lines: which way the trip goes (it may use the same street twice) */
-const addArrows = (map: L.Map, group: L.LayerGroup, route: MapRoute) => {
-  const zoom = map.getZoom();
+const addArrows = (map: L.Map, group: L.LayerGroup, lines: readonly (readonly XY[])[], zoom: number) => {
   let untilNext = ARROW_EVERY_PX / 2;
-  for (const line of route.streets) {
+  for (const line of lines) {
     for (let i = 1; i < line.length; i += 1) {
-      const a = map.project(line[i - 1]!, zoom);
-      const b = map.project(line[i]!, zoom);
+      const a = L.point(line[i - 1]!);
+      const b = L.point(line[i]!);
       const length = a.distanceTo(b);
       const degrees = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
       let at = untilNext;
@@ -184,16 +187,24 @@ export function MapView({ server, pins, routes = NO_ROUTES, activeRouteId = null
     const ordered = [...routes].sort((a, b) => Number(a.id === active) - Number(b.id === active));
     const draw = () => {
       group.clearLayers();
+      // In pixels of this zoom, so trips on the same street go side by side
+      const zoom = current.getZoom();
+      const lanes = separateLines(
+        routes.map((route) => ({ id: route.id, lines: route.streets.map((line) => line.map((point) => current.project(point, zoom))) })),
+        LANE_PX,
+      );
       for (const route of ordered) {
+        const lines = lanes.get(route.id) ?? [];
+        const streets = lines.map((line) => line.map((point) => current.unproject(L.point(point), zoom)));
         const faded = active !== null && route.id !== active;
         const shared = { lineCap: 'round', lineJoin: 'round', interactive: false } as const;
         for (const line of route.straight) {
           L.polyline(latLngs(line), { ...shared, color: route.color, weight: 3, dashArray: '2 8', opacity: faded ? 0.3 : 0.9 }).addTo(group);
         }
         // A white edge under each line, so it reads over the map and over another trip
-        if (!faded) for (const line of route.streets) L.polyline(latLngs(line), { ...shared, color: '#fff', weight: 9, opacity: 0.9 }).addTo(group);
-        for (const line of route.streets) L.polyline(latLngs(line), { ...shared, color: route.color, weight: 6, opacity: faded ? 0.3 : 1 }).addTo(group);
-        if (!faded) addArrows(current, group, route);
+        if (!faded) for (const line of streets) L.polyline(line, { ...shared, color: '#fff', weight: 9, opacity: 0.9 }).addTo(group);
+        for (const line of streets) L.polyline(line, { ...shared, color: route.color, weight: 6, opacity: faded ? 0.3 : 1 }).addTo(group);
+        if (!faded) addArrows(current, group, lines, zoom);
       }
     };
     draw();

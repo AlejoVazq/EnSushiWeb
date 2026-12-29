@@ -9,7 +9,7 @@
 export const MAX_STOPS = 4;
 /** Orders in a trip leave within this many minutes of its first one */
 export const TIME_WINDOW_MIN = 15;
-/** An order joins a trip only if it adds at most this much to the route */
+/** Orders go together only if that's at most this much longer than the longest ride there'd be anyway */
 export const MAX_DETOUR_M = 1200;
 /** Streets aren't straight lines: a block's walk is about this much longer than the crow flies */
 export const STREET_FACTOR = 1.3;
@@ -51,7 +51,7 @@ export interface TripSuggestion {
   trip: Trip;
   /** The trip's time: what the button sets */
   eta: string;
-  /** What the order adds to the trip's route */
+  /** The detour of taking the order along */
   extraMeters: number;
   reason: string;
 }
@@ -107,6 +107,12 @@ export const formatMeters = (meters: number): string => {
   return rounded < 1000 ? `${rounded} m` : `${(rounded / 1000).toFixed(1).replace('.', ',').replace(',0', '')} km`;
 };
 
+/**
+ * What taking a stop along really costs a trip: how much longer than the ride that has to be done anyway (the trip as
+ * it was, or going to that stop alone). A house on the way to a farther one costs nothing, whichever came first.
+ */
+const detourOf = (shop: Point, trip: number, together: number, stop: Point, distance: Distance): number => together - Math.max(trip, distance(shop, stop));
+
 /** The stop of the trip closest to a point */
 const nearestStop = (stops: readonly RouteStop[], point: Point, distance: Distance): { stop: RouteStop; meters: number } | null => {
   let best: { stop: RouteStop; meters: number } | null = null;
@@ -137,7 +143,7 @@ interface Draft {
 
 /**
  * The suggested trips for these deliveries. Deterministic: by time, then number, each one joins the trip with room,
- * a close time and the same driver (or none) that it adds the least route to, up to MAX_DETOUR_M; otherwise it starts
+ * a close time and the same driver (or none) that it makes the least detour with, up to MAX_DETOUR_M; otherwise it starts
  * a trip. Stops without a valid time are left out.
  */
 export const planTrips = (shop: Point, stops: readonly RouteStop[], distance: Distance = streetMeters): Trip[] => {
@@ -153,7 +159,7 @@ export const planTrips = (shop: Point, stops: readonly RouteStop[], distance: Di
       if (minutes - draft.firstMinutes > TIME_WINDOW_MIN) continue;
       if (!driversMatch(draft.driver, stop.driver)) continue;
       const next = bestOrder(shop, [...draft.stops, stop], distance);
-      const extra = next.meters - draft.meters;
+      const extra = detourOf(shop, draft.meters, next.meters, stop, distance);
       if (extra > MAX_DETOUR_M) continue;
       if (!best || extra < best.extra - 0.01) best = { draft, extra, ordered: next.stops, meters: next.meters };
     }
@@ -182,7 +188,7 @@ export const planTrips = (shop: Point, stops: readonly RouteStop[], distance: Di
 
 /**
  * A trip a new (not yet confirmed) delivery can join, for the "21:30 · con #812" button: room, same driver (or none),
- * at most MAX_DETOUR_M more, and leaving at least MIN_LEAD_MIN from now. Before suggesting it, the trips are planned
+ * a detour of at most MAX_DETOUR_M, and leaving at least MIN_LEAD_MIN from now. Before suggesting it, the trips are planned
  * again with the order at that time, so the map then shows what the button promised. null if no trip works.
  */
 export const suggestTrip = (shop: Point, stops: readonly RouteStop[], candidate: Omit<RouteStop, 'eta'>, nowMinutes: number, distance: Distance = streetMeters): TripSuggestion | null => {
@@ -192,7 +198,10 @@ export const suggestTrip = (shop: Point, stops: readonly RouteStop[], candidate:
       const minutes = minutesOf(trip.eta);
       return minutes !== null && minutes >= nowMinutes + MIN_LEAD_MIN && trip.stops.length < MAX_STOPS && driversMatch(trip.driver, candidate.driver);
     })
-    .map((trip) => ({ trip, extra: bestOrder(shop, [...trip.stops, { ...candidate, eta: trip.eta }], distance).meters - trip.meters }))
+    .map((trip) => {
+      const together = bestOrder(shop, [...trip.stops, { ...candidate, eta: trip.eta }], distance).meters;
+      return { trip, extra: detourOf(shop, trip.meters, together, candidate, distance) };
+    })
     .filter((option) => option.extra <= MAX_DETOUR_M)
     .sort((a, b) => a.extra - b.extra || a.trip.eta.localeCompare(b.trip.eta));
   for (const { trip, extra } of options) {

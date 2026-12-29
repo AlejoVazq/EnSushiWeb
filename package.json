@@ -10,7 +10,7 @@
     "codigo": "node scripts/codigo.mjs",
     "local-usuario": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/local-usuario.mjs",
     "adelantar-prueba": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-alias.mjs scripts/adelantar-prueba.ts",
-    "test:repartos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-alias.mjs --test scripts/routes.test.ts scripts/streets.test.ts",
+    "test:repartos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-alias.mjs --test scripts/routes.test.ts scripts/streets.test.ts scripts/lanes.test.ts",
     "calles": "node scripts/calles.mjs"
   },
   "dependencies": {
