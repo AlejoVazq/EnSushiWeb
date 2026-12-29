@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import type { StaffMap, StaffOrder } from '../../../src/types/pedidos';
+import type { PlaceAction, StaffMap, StaffOrder, StaffPlace } from '../../../src/types/pedidos';
 import { formatTime } from '../shared/textos';
 import { shopDay, today } from '../shared/ventas';
 
 import { describeCollection } from './Delivery';
 import { deliveryKind, driverPin, isLocated, KIND_LABELS, orderPin, shopPin } from './mapPins';
 import { MapView, type MapPin } from './MapView';
+import { errorOf } from './ui';
 
 const MAP_POLL_MS = 15_000;
 
@@ -124,6 +125,7 @@ export function MapScreen({ orders, server, onOpen }: MapScreenProps) {
           label="Mapa de los envíos de hoy"
         />
         <div className="map-side">
+          {map?.shopPlace && <ShopPlace place={map.shopPlace} onSaved={(shopPlace) => setMap((current) => (current ? withShop(current, shopPlace) : current))} />}
           {unlocated.length > 0 && (
             <section className="block" style={{ gap: 10, padding: 14 }}>
               <h2 style={{ margin: 0, fontSize: 16 }}>Sin ubicar en el mapa</h2>
@@ -199,5 +201,85 @@ export function MapScreen({ orders, server, onOpen }: MapScreenProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+type ShopPlaceInfo = NonNullable<StaffMap['shopPlace']>;
+
+/** The map with the shop's spot just fixed: its pin moves right away, without waiting for the next poll */
+const withShop = (map: StaffMap, place: ShopPlaceInfo): StaffMap => ({
+  ...map,
+  shopPlace: place,
+  shop: place.lat !== null && place.lng !== null ? { lat: place.lat, lng: place.lng, address: place.address, status: place.status } : map.shop,
+});
+
+/**
+ * "El local": where the map put the shop (searched by its address, like any delivery) and, if it's off, the exact
+ * spot pasted from Google Maps
+ */
+function ShopPlace({ place, onSaved }: { place: ShopPlaceInfo; onSaved: (place: ShopPlaceInfo) => void }) {
+  const confirmed = place.status === 'confirmada';
+  const [open, setOpen] = useState(!confirmed);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const confirm = async () => {
+    if (!input.trim()) return;
+    setBusy(true);
+    setError(null);
+    const action: PlaceAction = { address: place.address, action: 'confirmar', input };
+    const response = await window.ensushi.api('POST', '/api/local/lugares', action);
+    setBusy(false);
+    if (response.status !== 200) {
+      setError(errorOf(response, 'No se pudo guardar.'));
+      return;
+    }
+    setInput('');
+    setOpen(false);
+    onSaved({ ...(response.data as StaffPlace), address: place.address });
+  };
+
+  return (
+    <section className="block" style={{ gap: 10, padding: 14 }}>
+      <div className="block-head">
+        <h2 style={{ margin: 0, fontSize: 16 }}>El local</h2>
+        {confirmed ? (
+          <span className="tag confirmado">Confirmada{place.confirmedBy ? ` por ${place.confirmedBy}` : ''}</span>
+        ) : (
+          <span className="flag small">{place.lat === null ? 'No está en el mapa' : 'Aproximada'}</span>
+        )}
+      </div>
+      <span className="muted small">{place.address}</span>
+      {open ? (
+        <>
+          <p className="muted small" style={{ margin: 0 }}>
+            Si el punto del local está mal, buscalo en Google Maps, copiá el link (Compartir) o las coordenadas y pegalo acá.
+          </p>
+          <div className="inline">
+            <input
+              aria-label="Link o coordenadas del local en Google Maps"
+              placeholder="Link de Google Maps o coordenadas"
+              style={{ flex: 1, minWidth: 160 }}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void confirm();
+              }}
+            />
+            <button className="btn primary sm" disabled={busy || !input.trim()} onClick={() => void confirm()}>
+              {busy ? 'Guardando…' : 'Confirmar'}
+            </button>
+          </div>
+          {error && <p className="error">{error}</p>}
+        </>
+      ) : (
+        <span className="inline" style={{ gap: 8 }}>
+          <button className="btn sm ghost" onClick={() => setOpen(true)}>
+            Corregir ubicación
+          </button>
+        </span>
+      )}
+    </section>
   );
 }

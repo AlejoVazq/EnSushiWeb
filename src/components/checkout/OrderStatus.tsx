@@ -114,7 +114,7 @@ export function OrderStatus() {
           <p className="text-washi-muted">
             {order.tracking?.driver
               ? `El mapa muestra dónde está el delivery (ubicación de las ${formatClock(order.tracking.driver.updatedAt)}) y se actualiza solo.`
-              : 'Ya salió del local. Cuando el celular del delivery mande su ubicación, la vas a ver acá.'}
+              : 'Ya salió del local y va para tu casa.'}
           </p>
           <p className="text-washi-muted">Total: {formatPrice(order.total)}.</p>
         </>

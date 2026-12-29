@@ -15,6 +15,6 @@ export async function GET(request: Request) {
   const [place, drivers] = await Promise.all([locate(BUSINESS.pickup.address), freshPositions()]);
   const shop =
     place.lat !== null && place.lng !== null ? { lat: place.lat, lng: place.lng, address: BUSINESS.pickup.address, status: place.status } : null;
-  const map: StaffMap = { shop, drivers };
+  const map: StaffMap = { shop, shopPlace: { ...place, address: BUSINESS.pickup.address }, drivers };
   return json(map);
 }

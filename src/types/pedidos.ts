@@ -50,6 +50,8 @@ export interface DriverPositionInput {
 /** GET /api/local/mapa: the shop's spot (its address, located like any delivery) and the drivers out right now */
 export interface StaffMap {
   shop: { lat: number; lng: number; address: string; status: StaffPlace['status'] } | null;
+  /** The shop's address as the map has it, to fix its spot from "Mapa" (missing from servers before 2026-12-29) */
+  shopPlace?: StaffPlace & { address: string };
   drivers: DriverPosition[];
 }
 

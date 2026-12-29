@@ -486,9 +486,15 @@ export const getCustomerOrder = async (customerId: string | null, orderId: strin
     readyAt: !isDelivery && row.status === 'confirmado' && row.out_at ? iso(row.out_at) : null,
     outAt: isDelivery && row.status === 'confirmado' && row.out_at ? iso(row.out_at) : null,
     deliveredAt: isDelivery && row.status === 'confirmado' && row.delivered_at ? iso(row.delivered_at) : null,
-    tracking: onTheWay ? await trackingOf(row) : null,
+    tracking: onTheWay && CUSTOMER_TRACKING ? await trackingOf(row) : null,
   };
 };
+
+/**
+ * The customer's map of their delivery on /pedido/[id]: off (2026-12-29) until there's a phone app that keeps the
+ * driver connected the whole trip. The drivers still share where they are, but only the shop's "Mapa" sees it.
+ */
+const CUSTOMER_TRACKING = false;
 
 /** On its way: where its driver is (a fresh spot only) and its address on the map, if it was found */
 const trackingOf = async (row: OrderRow): Promise<DeliveryTracking> => {

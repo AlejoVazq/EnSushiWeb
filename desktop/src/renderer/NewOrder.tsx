@@ -290,6 +290,15 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
     setClient(found);
     if (found) setName((current) => (current.trim() ? current : found.name));
   }, []);
+  // Emptying the name of a saved client lets go of them: the phone goes too (and with it the address it filled), so
+  // another client can be chosen without clearing each field
+  const changeName = (value: string) => {
+    setName(value);
+    if (value.trim() === '' && client) {
+      setPhone('');
+      setSaveClient(false);
+    }
+  };
   const [delivery, setDelivery] = useState<ManualOrderInput['deliveryMethod']>(editing?.deliveryMethod ?? null);
   const deliveryRef = useRef(delivery);
   deliveryRef.current = delivery;
@@ -631,7 +640,7 @@ export function NewOrder({ visible, editing, onCreated, onCancel }: NewOrderProp
             <ClientFields
               name={name}
               phone={phone}
-              onName={setName}
+              onName={changeName}
               onPhone={setPhone}
               client={client}
               onClient={recognizeClient}
