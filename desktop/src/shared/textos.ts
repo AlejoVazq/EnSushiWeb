@@ -175,14 +175,5 @@ export const comandaHtml = (order: StaffOrder, paperWidth: number): string => {
     ${order.deliveryFee > 0 ? row('Envío', formatPrice(order.deliveryFee)) : ''}
     ${order.adjustment !== 0 ? row('Ajuste', `${order.adjustment > 0 ? '+' : '-'}${formatPrice(Math.abs(order.adjustment))}`) : ''}
     <div class="row big"><span>Total</span><span>${formatPrice(order.total)}</span></div>
-    ${(() => {
-      // So it goes out the same every time: exactly what to put in
-      const packaging = orderPackaging(order);
-      return packaging && packaging.length > 0
-        ? `<hr><div><b>EMPAQUE</b></div>${packaging
-            .map((line) => `<div>${line.quantity} ${e(SUPPLIES.find((supply) => supply.id === line.supply)?.name ?? line.supply)}</div>`)
-            .join('')}`
-        : '';
-    })()}
   </body></html>`;
 };
