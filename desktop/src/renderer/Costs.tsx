@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { CostAction, CostMissing, StaffCosts } from '../../../src/types/pedidos';
 
+import { CostItems } from './CostItems';
 import { CostProducts } from './CostProducts';
 import { errorOf } from './ui';
 
@@ -27,10 +28,6 @@ export interface CostsProps {
 export interface CostTabProps extends CostsProps {
   openId: string | null;
   onOpen: (id: string | null) => void;
-}
-
-function CostItems(_props: CostTabProps) {
-  return <h2>Insumos</h2>;
 }
 
 function CostRecipes(_props: CostTabProps) {

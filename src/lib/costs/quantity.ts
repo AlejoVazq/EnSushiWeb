@@ -32,6 +32,14 @@ export const readRecipeQuantity = (text: string): number | null => {
   return value > 0 ? value : null;
 };
 
+/** An amount as an invoice writes it, in whole pesos: "1.234,50", "1234,5" and "1234.50" → 1235. null if it isn't one */
+export const readPesos = (text: string): number | null => {
+  const match = text.trim().match(/^(\d{1,3}(?:\.\d{3})+|\d{1,9})(?:[.,](\d{1,2}))?$/);
+  if (!match) return null;
+  const value = Math.round(Number(`${(match[1] ?? '').replaceAll('.', '')}.${match[2] ?? '0'}`));
+  return value > 0 ? value : null;
+};
+
 /** 2.4 → "2,4" */
 export const formatNumber = (value: number, digits = 1): string => value.toLocaleString('es-AR', { maximumFractionDigits: digits });
 
@@ -43,7 +51,7 @@ export const formatQuantity = (quantity: number, unit: Unit): string => {
 };
 
 /** A price per g (ml, unit) as people say it, in whole pesos */
-export const perBigUnit = (unitPrice: number, unit: Unit): { amount: number; per: 'el kilo' | 'el litro' | 'cada uno' } =>
+export const perBigUnit = (unitPrice: number, unit: Unit): { amount: number; per: 'el kilo' | 'el litro' | 'la unidad' } =>
   unit === 'u'
-    ? { amount: Math.round(unitPrice), per: 'cada uno' }
+    ? { amount: Math.round(unitPrice), per: 'la unidad' }
     : { amount: Math.round(unitPrice * 1000), per: unit === 'g' ? 'el kilo' : 'el litro' };

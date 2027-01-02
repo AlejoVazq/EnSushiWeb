@@ -60,7 +60,7 @@ const problems = [];
 /** The visible button that says exactly `name`, or else starts with it, or has it; waits up to 4 s for it */
 const findButton = async (page, name) => {
   for (const until = Date.now() + 4000; Date.now() < until; await page.waitForTimeout(100)) {
-    const buttons = page.locator('button:visible, summary:visible, a:visible');
+    const buttons = page.locator('button:visible, summary:visible, a:visible, label.check:visible');
     const texts = (await buttons.allInnerTexts()).map((text) => text.trim().replace(/\s+/g, ' '));
     for (const matches of [(text) => text === name, (text) => text.startsWith(name), (text) => text.includes(name)]) {
       const at = texts.findIndex(matches);

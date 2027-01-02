@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 
+import { readPesos } from '../../../src/lib/costs/quantity';
 import { SUPPLIES, type StaffStock, type StaffSupply, type StockAlertInput, type StockInput } from '../../../src/types/pedidos';
 import { formatTime } from '../shared/textos';
 import { formatDay, shopDay } from '../shared/ventas';
@@ -17,6 +18,8 @@ function SupplyRow({ supply, onSaved }: { supply: StaffSupply; onSaved: (stock: 
   const [mode, setMode] = useState<'compra' | 'ajuste' | null>(null);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  const [total, setTotal] = useState('');
+  const [supplier, setSupplier] = useState('');
   const [alert, setAlert] = useState(String(supply.minAlert));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,13 +36,25 @@ function SupplyRow({ supply, onSaved }: { supply: StaffSupply; onSaved: (stock: 
     setMode(null);
     setAmount('');
     setNote('');
+    setTotal('');
+    setSupplier('');
     onSaved(response.data as StaffStock);
   };
 
+  const paid = readPesos(total);
+  const wrongTotal = mode === 'compra' && total !== '' && paid === null;
+  const ready = amount !== '' && !wrongTotal && (mode === 'compra' || note.trim() !== '');
+
   const submit = () => {
-    if (amount === '' || saving) return;
-    if (mode === 'compra') void send('POST', { supply: supply.id, kind: 'compra', quantity: Number(amount), note });
+    if (!ready || saving) return;
+    if (mode === 'compra') {
+      void send('POST', { supply: supply.id, kind: 'compra', quantity: Number(amount), total: paid ?? undefined, supplier, note });
+    }
     if (mode === 'ajuste') void send('POST', { supply: supply.id, kind: 'ajuste', count: Number(amount), note });
+  };
+
+  const onEnter = (e: KeyboardEvent) => {
+    if (e.key === 'Enter') submit();
   };
 
   return (
@@ -52,11 +67,12 @@ function SupplyRow({ supply, onSaved }: { supply: StaffSupply; onSaved: (stock: 
         </td>
         <td>
           <span className="inline" style={{ gap: 6 }}>
+            {/* The column title is hidden on a phone */}
+            <span className="mobile-only muted small">Avisar en</span>
             <input
               aria-label={`Avisar cuando queden (${supply.name})`}
               inputMode="numeric"
-              className="num"
-              style={{ width: 80 }}
+              className="num stock-alert"
               value={alert}
               onChange={(e) => setAlert(digits(e.target.value))}
             />
@@ -77,9 +93,9 @@ function SupplyRow({ supply, onSaved }: { supply: StaffSupply; onSaved: (stock: 
         </td>
       </tr>
       {mode && (
-        <tr>
+        <tr className="stock-wide">
           <td colSpan={4}>
-            <div className="inline" style={{ gap: 12, alignItems: 'flex-end' }}>
+            <div className="stock-form">
               <div className="field">
                 <label htmlFor={`amount-${supply.id}`}>{mode === 'compra' ? 'Cuántos entraron' : 'Cuántos hay ahora (contados)'}</label>
                 <input
@@ -89,36 +105,65 @@ function SupplyRow({ supply, onSaved }: { supply: StaffSupply; onSaved: (stock: 
                   value={amount}
                   autoFocus
                   onChange={(e) => setAmount(digits(e.target.value))}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') submit();
-                  }}
+                  onKeyDown={onEnter}
                 />
               </div>
-              <div className="field" style={{ flex: 1 }}>
+              {mode === 'compra' && (
+                <>
+                  <div className="field">
+                    <label htmlFor={`total-${supply.id}`}>Cuánto costó en total (opcional)</label>
+                    <input
+                      id={`total-${supply.id}`}
+                      inputMode="decimal"
+                      className="w-md num"
+                      value={total}
+                      onChange={(e) => setTotal(e.target.value.replace(/[^\d.,]/g, '').slice(0, 14))}
+                      onKeyDown={onEnter}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`supplier-${supply.id}`}>Proveedor (opcional)</label>
+                    <input
+                      id={`supplier-${supply.id}`}
+                      className="w-md"
+                      maxLength={60}
+                      value={supplier}
+                      onChange={(e) => setSupplier(e.target.value)}
+                      onKeyDown={onEnter}
+                    />
+                  </div>
+                </>
+              )}
+              <div className="field grow">
                 <label htmlFor={`note-${supply.id}`}>{mode === 'compra' ? 'Nota (opcional)' : 'Motivo'}</label>
                 <input
                   id={`note-${supply.id}`}
                   maxLength={120}
-                  placeholder={mode === 'compra' ? 'ej. proveedor' : 'ej. se rompió una bolsa, conteo'}
+                  placeholder={mode === 'compra' ? 'ej. pedido de enero' : 'ej. se rompió una bolsa, conteo'}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') submit();
-                  }}
+                  onKeyDown={onEnter}
                 />
               </div>
-              <button className="btn primary" disabled={amount === '' || saving || (mode === 'ajuste' && !note.trim())} onClick={submit}>
-                {saving ? 'Guardando…' : mode === 'compra' ? 'Sumar' : 'Ajustar'}
-              </button>
-              <button className="btn ghost" onClick={() => setMode(null)}>
-                Cancelar
-              </button>
+              <div className="inline">
+                <button className="btn primary" disabled={!ready || saving} onClick={submit}>
+                  {saving ? 'Guardando…' : mode === 'compra' ? 'Sumar' : 'Ajustar'}
+                </button>
+                <button className="btn ghost" onClick={() => setMode(null)}>
+                  Cancelar
+                </button>
+              </div>
+              {mode === 'compra' && (
+                <p className={wrongTotal ? 'flag' : 'muted small'}>
+                  {wrongTotal ? 'Revisá el precio.' : 'Con el precio, los costos se actualizan solos.'}
+                </p>
+              )}
             </div>
           </td>
         </tr>
       )}
       {error && (
-        <tr>
+        <tr className="stock-wide">
           <td colSpan={4} className="error">
             {error}
           </td>
@@ -151,7 +196,7 @@ export function Stock({ onLow }: { onLow: (count: number) => void }) {
   const low = stock?.supplies.filter((supply) => supply.low) ?? [];
 
   return (
-    <div className="page">
+    <div className="page stock">
       <div className="page-head">
         <div>
           <h1>Stock</h1>
@@ -168,7 +213,7 @@ export function Stock({ onLow }: { onLow: (count: number) => void }) {
       {stock && (
         <>
           <section className="block">
-            <table>
+            <table className="stock-table">
               <thead>
                 <tr>
                   <th>Insumo</th>

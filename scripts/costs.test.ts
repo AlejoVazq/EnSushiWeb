@@ -20,7 +20,7 @@ import {
   type CostBook,
 } from '@/lib/costs/calc';
 import { catalogProducts, catalogRecipes } from '@/lib/costs/catalog';
-import { formatQuantity, perBigUnit, readQuantity, readRecipeQuantity } from '@/lib/costs/quantity';
+import { formatQuantity, perBigUnit, readPesos, readQuantity, readRecipeQuantity } from '@/lib/costs/quantity';
 import { soldUnits } from '@/lib/costs/sold';
 import { buildCombos } from '@/lib/prep/units';
 import { MIGRATIONS } from '@/server/schema';
@@ -66,13 +66,29 @@ test('a recipe takes halves (a sheet of nori) and thousands', () => {
   for (const [text, value] of cases) assert.equal(readRecipeQuantity(text), value, `"${text}"`);
 });
 
+test('an amount is read as an invoice writes it, with the cents rounded', () => {
+  const cases: [string, number | null][] = [
+    ['140000', 140000],
+    ['140.000', 140000],
+    ['1.234.567,50', 1234568],
+    ['1234,4', 1234],
+    ['99.50', 100],
+    ['1.250', 1250],
+    ['0', null],
+    ['', null],
+    ['12.3456', null],
+    ['1,2,3', null],
+  ];
+  for (const [text, value] of cases) assert.equal(readPesos(text), value, `"${text}"`);
+});
+
 test('shows quantities and prices the way people say them', () => {
   assert.equal(formatQuantity(4350, 'g'), '4,35 kg');
   assert.equal(formatQuantity(350, 'g'), '350 g');
   assert.equal(formatQuantity(1500, 'ml'), '1,5 l');
   assert.equal(formatQuantity(0.5, 'u'), '0,5 u.');
   assert.deepEqual(perBigUnit(40, 'g'), { amount: 40000, per: 'el kilo' });
-  assert.deepEqual(perBigUnit(1666.67, 'u'), { amount: 1667, per: 'cada uno' });
+  assert.deepEqual(perBigUnit(1666.67, 'u'), { amount: 1667, per: 'la unidad' });
 });
 
 // ─── Prices and weighings ───────────────────────────────────────────────────
