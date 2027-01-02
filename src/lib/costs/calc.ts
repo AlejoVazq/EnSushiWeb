@@ -14,14 +14,13 @@ import type {
 import { SUPPLIES } from '@/types/pedidos';
 
 import { formatNumber, formatQuantity } from './quantity';
+import { shareOf } from './weighing';
 
 /**
  * The costs, worked out with no database and no clock. Everything is in pesos per g, ml or unit. Something missing
  * gives `cost: null` and says what it is: a cost that is too low would be worse than none.
  */
 
-/** Weighings that count: the last ones (the supplier and who cuts it change) */
-const LAST_WEIGHINGS = 5;
 /** Menu prices go in steps of $ 500 */
 const PRICE_STEP = 500;
 
@@ -78,14 +77,6 @@ const latest = (prices: readonly CostPrice[], kind: CostPrice['kind']): CostPric
 
 /** The price the costs use: the last purchase, or the last one asked for if it was never bought */
 export const currentPrice = (prices: readonly CostPrice[]): CostPrice | null => latest(prices, 'compra') ?? latest(prices, 'precio');
-
-/** What ends up used of what came, over the last weighings together (latest first); null without any */
-export const shareOf = (weighings: readonly Pick<CostWeighing, 'steps'>[]): number | null => {
-  const counted = weighings.slice(0, LAST_WEIGHINGS);
-  const first = counted.reduce((sum, weighing) => sum + (weighing.steps[0]?.quantity ?? 0), 0);
-  const last = counted.reduce((sum, weighing) => sum + (weighing.steps.at(-1)?.quantity ?? 0), 0);
-  return first > 0 && last > 0 ? last / first : null;
-};
 
 /** Days a purchase lasts at the pace of the last weeks, rounded down; null when nothing uses it */
 export const lastsDaysOf = (quantity: number, share: number, weeklyUse: number | null): number | null =>

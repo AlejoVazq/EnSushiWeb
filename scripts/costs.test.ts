@@ -14,7 +14,6 @@ import {
   isCircular,
   lastsDaysOf,
   needsWeighing,
-  shareOf,
   weeklyUseOf,
   type BookRecipe,
   type CostBook,
@@ -22,6 +21,7 @@ import {
 import { catalogProducts, catalogRecipes } from '@/lib/costs/catalog';
 import { formatQuantity, perBigUnit, readPesos, readQuantity, readRecipeQuantity } from '@/lib/costs/quantity';
 import { soldUnits } from '@/lib/costs/sold';
+import { shareOf } from '@/lib/costs/weighing';
 import { buildCombos } from '@/lib/prep/units';
 import { MIGRATIONS } from '@/server/schema';
 import type { CostPrice, CostRecipeLine, CostWeighing } from '@/types/pedidos';
@@ -99,6 +99,19 @@ test('what ends up used comes from all the weighings together, not from averagin
   assert.equal(shareOf([]), null);
   // Only the last 5 count (latest first)
   assert.equal(shareOf([...Array.from({ length: 5 }, () => weighing('', 100, 50)), weighing('', 100, 100)]), 0.5);
+});
+
+test('what a langostino gains in the fryer is breading and oil, not langostino', () => {
+  const night = (...list: [string, number][]) => ({ steps: list.map(([label, quantity]) => ({ label, quantity })) });
+  const shown = (...weighings: ReturnType<typeof night>[]) => Math.round((shareOf(weighings) ?? 0) * 1000) / 1000;
+  const whole = night(['Congelado', 1000], ['Descongelado', 900], ['Frito', 1200], ['Usado en la noche', 1080]);
+  // 90 % after thawing, and 90 % of what was fried went out
+  assert.equal(shown(whole), 0.81);
+  assert.equal(shown(night(['Congelado', 1000], ['Descongelado', 900], ['Frito', 1200])), 0.9);
+  // Each stretch adds up on its own: 2000 → 1700, and 1200 → 1080
+  assert.equal(shown(whole, night(['Congelado', 1000], ['Descongelado', 800])), 0.765);
+  // Straight from frozen to fried there's no telling what was lost
+  assert.equal(shareOf([night(['Congelado', 1000], ['Frito', 1150])]), null);
 });
 
 test('the cost uses the last purchase; a price only asked for counts when it was never bought', () => {

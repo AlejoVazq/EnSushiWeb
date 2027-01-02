@@ -133,8 +133,8 @@ Los ingredientes ya vienen sugeridos según la descripción de la carta: faltan 
 ## Las cuentas
 
 - **Precio que se usa:** el de la última compra, no un promedio. Con inflación, es lo que cuesta reponer. Si nunca se compró, el último precio anotado.
-- **Se aprovecha:** lo que quedó en el último paso sobre lo que vino, sumando las últimas 5 pesadas de esa forma. Sin pesadas propias, una tabla publicada (salmón y lomo de atún); sin tabla, cuenta entero. En los dos casos, si es algo que pierde peso, el producto avisa: "Estimado: falta pesar Langostinos". El atún en lata va por su peso escurrido y no se pesa.
-- **Las recetas se miden como en el último paso de la pesada.** Si el langostino se pesó frito, la receta lleva gramos de langostino frito.
+- **Se aprovecha:** lo que quedó en el último paso sobre lo que vino, sumando las últimas 5 pesadas de esa forma. Lo que suma al freír no cuenta, porque es panko y aceite: desde "Frito" se compara lo que salió con lo que se frió. Sin pesadas propias, una tabla publicada (salmón y lomo de atún); sin tabla, cuenta entero. En los dos casos, si es algo que pierde peso, el producto avisa: "Estimado: falta pesar Langostinos". El atún en lata va por su peso escurrido y no se pesa.
+- **Las recetas van en crudo:** ya limpio o descongelado, antes de empanar. Es como se porciona en la cocina.
 - **Empaque:** el que ya calcula la app, como si el producto fuera solo en el pedido, con su bolsa.
 - **Salsas en blister** (soja, teriyaki, Buenos Aires, wasabi): cuestan lo que el blister más su receta. Sin receta, se toma como comprado ya lleno.
 - **Te deja:** precio menos insumos y empaque. Sin sueldos, alquiler, servicios ni descuentos.

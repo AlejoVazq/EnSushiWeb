@@ -213,6 +213,8 @@ test('what cannot be saved says why', async () => {
   await fails({ ...weighing, steps: steps(1000) }, 400, 'Cargá al menos dos pesos: cómo vino y lo que quedó.');
   await fails({ ...weighing, steps: steps(1000, 20) }, 400, 'Revisá los pesos: el último no puede ser tan distinto del primero.');
   await fails({ ...weighing, steps: steps(1000, 4000) }, 400, 'Revisá los pesos: el último no puede ser tan distinto del primero.');
+  const fried = [{ label: 'Congelado', quantity: 1000 }, { label: 'Frito', quantity: 1150 }];
+  await fails({ ...weighing, itemId: 'langostino', steps: fried }, 400, 'Cargá también cuánto pesaba antes de empanar: al freír suma panko y aceite.');
 
   const recipe = (lines: unknown) => ({ action: 'receta', id: 'sb-langostinos', lines });
   await fails({ action: 'receta', id: 'sb-nada', lines: [] }, 404, 'Esa receta no existe.');

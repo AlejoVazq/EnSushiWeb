@@ -15,6 +15,7 @@ import {
 } from '@/lib/costs/calc';
 import { catalogProducts, catalogRecipes } from '@/lib/costs/catalog';
 import { soldUnits } from '@/lib/costs/sold';
+import { shareOf } from '@/lib/costs/weighing';
 import { loadOrders, nightOf } from '@/lib/prep/load';
 import { buildCombos } from '@/lib/prep/units';
 import { getShopDate } from '@/lib/schedule';
@@ -379,10 +380,10 @@ const saveWeighing = async (body: Record<string, unknown>, staff: string, date: 
     if (!isWhole(step.quantity, 1, MAX_QUANTITY)) return fail('Revisá la cantidad.');
     read.push({ label, quantity: step.quantity });
   }
-  const first = read[0]?.quantity ?? 0;
-  const last = read.at(-1)?.quantity ?? 0;
-  // Breading makes it heavier; anything further off is a typo
-  if (last * 20 < first || last > first * 3) return fail('Revisá los pesos: el último no puede ser tan distinto del primero.');
+  const share = shareOf([{ steps: read }]);
+  if (share === null) return fail('Cargá también cuánto pesaba antes de empanar: al freír suma panko y aceite.');
+  // Something that soaks up water gets heavier; anything further off is a typo
+  if (share < 0.05 || share > 3) return fail('Revisá los pesos: el último no puede ser tan distinto del primero.');
   await db.query('INSERT INTO cost_weighings (id, item_id, form, day, steps, note, staff) VALUES ($1, $2, $3, $4, $5, $6, $7)', [
     randomUUID(),
     item.id,
