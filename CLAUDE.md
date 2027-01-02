@@ -128,7 +128,7 @@ En lugar de WhatsApp, el pedido va a nuestro servidor y lo recibe la app de escr
 - [ ] Decidir qué pasa con los pedidos que nadie responde.
 - [ ] **App 0.8.0 (roles, Salió / Listo, pagos, fondo):** al deployar, crear el usuario del dueño en el VPS con `npm run local-usuario -- NOMBRE --admin` (hasta entonces nadie ve Ventas: todos quedan `cocina`). Crear los usuarios delivery (`-- alejandro --delivery`; Tomás, que también atiende, sigue con un usuario `cocina`). Cargar el stock inicial y los avisos en "Stock". Probar en la PC del local y en el celular del delivery.
 - [x] Diseño de la app (2026-11-12): probado en el navegador con el puente simulado y abierto en Electron; falta en la PC del local. Pendiente: diseño del checkout con cuenta.
-- [x] Backups diarios: `scripts/backup-db.sh` + `deploy/ensushi-backup.{service,timer}` (5:00, 14 días + mensual, copia opcional a otra máquina). Probado con un `pg_dump` de mentira; falta instalarlo en el servidor.
+- [x] Backups diarios: `scripts/backup-db.sh` + `deploy/ensushi-backup.{service,timer}` (5:00, 14 días + mensual, copia opcional a otra máquina). Anda en el servidor (`/var/backups/ensushi`, comprobado el 2027-01-02); falta una copia fuera de él.
 - [x] Agotados del día y pausar pedidos desde la app del local (probado contra el servidor de desarrollo; falta en la app real).
 - [x] Crear y gestionar los códigos de descuento desde la app del local (probado contra el servidor de desarrollo: API, pantalla de la app en el navegador y checkout; falta en la app real).
 
@@ -157,6 +157,11 @@ En lugar de WhatsApp, el pedido va a nuestro servidor y lo recibe la app de escr
 - [ ] **Deploy**: hecho en el VPS propio (ver "Pedidos por app"); confirmar que `NEXT_PUBLIC_SITE_URL` sea `https://ensushi.ar` en el servidor.
 - [ ] **Tema claro**: logo oscuro propio (hoy el PNG blanco se tiñe con `brightness-0`); la imagen para compartir y los íconos siguen oscuros.
 - [ ] **Páginas legales**: el dueño revisa los criterios por defecto de Términos y Arrepentimiento (cancelaciones, alérgenos, zona de envío, código en 24 h).
+
+## Plan de mejoras (2027)
+- El plan completo, por etapas, está en `docs/privado/2027-01-02-plan-de-mejoras.md`, solo en la PC del dueño: `docs/privado/` no se versiona porque **el repositorio de GitHub es público**. Costos, recetas, proveedores y planes del negocio van ahí, nunca en código, pruebas, commits ni archivos versionados.
+- **Etapa 1, Costos y Gestión** (sin construir): diseño en `docs/superpowers/specs/2027-01-02-costos-design.md`, tareas en `docs/superpowers/plans/2027-01-02-costos.md`.
+- Se programa gastando menos (pedido del dueño): `ensushi-constructor` (Sonnet) hace una tarea por vez y `ensushi-mecanico` (Haiku) lo mecánico, los dos sin cargar este archivo (`.claude/agents/`); la sesión principal diseña, revisa cada cambio y lo prueba en pantalla.
 
 ## Ideas post-V1
 - Zona de envío (costo por zona) y pedido mínimo.

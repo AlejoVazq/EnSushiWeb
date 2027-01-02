@@ -1,0 +1,189 @@
+
+// ─── Costos (admin only) ────────────────────────────────────────────────────
+
+/** Everything is kept in grams, millilitres or units; the app shows kilos and litres. Units may be halves in a recipe (½ avocado) */
+export type CostUnit = 'g' | 'ml' | 'u';
+
+/** `compra`: what was paid (the costs use the last one). `precio`: only asked for, to compare */
+export type CostPriceKind = 'compra' | 'precio';
+
+export interface CostPrice {
+  id: string;
+  kind: CostPriceKind;
+  /** How it comes ("Entero", "Filet con piel"); '' when there's only one way */
+  form: string;
+  /** "YYYY-MM-DD" */
+  day: string;
+  /** g, ml or units bought for `total` */
+  quantity: number;
+  total: number;
+  supplier: string;
+  note: string;
+  staff: string;
+}
+
+export interface CostStep {
+  label: string;
+  quantity: number;
+}
+
+/** From how it came (first step) to what was really used (last step). Only for what goes by weight: units aren't weighed */
+export interface CostWeighing {
+  id: string;
+  form: string;
+  day: string;
+  steps: CostStep[];
+  note: string;
+  staff: string;
+}
+
+/** One way of buying an ingredient, to compare them by what a usable kilo costs */
+export interface CostForm {
+  form: string;
+  /** The last purchase, or the last price asked for if it was never bought */
+  price: CostPrice | null;
+  /** Pesos per g / ml / unit, as bought */
+  unitPrice: number | null;
+  /** Of what's bought, how much ends up used (0.64) */
+  share: number;
+  /** Own weighings, a published table, or nothing (counts whole) */
+  shareFrom: 'pesadas' | 'referencia' | 'nada';
+  /** How many own weighings */
+  weighings: number;
+  /** Pesos per usable g / ml / unit */
+  usableCost: number | null;
+  /** Price per g / ml / unit under which this form beats the best of the others */
+  worthBelow: number | null;
+  /** Days `price.quantity` lasts at the pace of the last weeks */
+  lastsDays: number | null;
+}
+
+export interface CostItem {
+  /** `cost_items.id`, or a packaging supply's (`SupplyId`) */
+  id: string;
+  name: string;
+  unit: CostUnit;
+  /** A packaging supply: buying it also adds to the stock, and it has neither forms (`forms` is empty) nor weighings */
+  supply: boolean;
+  /** Cheapest usable first */
+  forms: CostForm[];
+  /** The price the costs use, and what a usable g / ml / unit comes to */
+  current: CostPrice | null;
+  usableCost: number | null;
+  /** % its price per unit changed from the purchase before, same form */
+  change: number | null;
+  /** It loses weight before it's used and nobody here weighed the form in use yet (`needsWeighing`) */
+  toWeigh: boolean;
+  /** Usable g / ml / units a week, from the recipes and what sold; null if nothing uses it */
+  weeklyUse: number | null;
+  /** Latest first */
+  prices: CostPrice[];
+  weighings: CostWeighing[];
+  /** To pick from when loading: '' if it was used or there's no other, the usual forms, and the others already used */
+  formOptions: string[];
+  /** Names of the steps of a new weighing; empty for units and packaging */
+  stepLabels: string[];
+}
+
+/** `ref`: "item:salmon" or "prep:guacamole". `quantity`: as measured in the last step of a weighing */
+export interface CostRecipeLine {
+  ref: string;
+  quantity: number;
+}
+
+/** What a cost needs and isn't loaded: a price (`ref` "item:…") or a recipe (`ref` = its id) */
+export interface CostMissing {
+  kind: 'precio' | 'receta';
+  ref: string;
+  name: string;
+}
+
+/** `retiradas`: saved for something no longer on the menu (a renamed roll), only to copy from */
+export type CostRecipeGroup = 'preparaciones' | 'sushiburgers' | 'rolls' | 'nigiris' | 'salsas' | 'retiradas';
+
+export interface CostRecipe {
+  id: string;
+  name: string;
+  group: CostRecipeGroup;
+  /** What a batch makes, in `unit` (preparations); 1 for the rest; null = not loaded yet */
+  makes: number | null;
+  unit: CostUnit;
+  /** What the quantities are for: "1 sushiburger"; '' for preparations */
+  makesLabel: string;
+  lines: CostRecipeLine[];
+  /** Ingredients its description names, to fill in (only the ones that still exist) */
+  suggested: string[];
+  cost: number | null;
+  missing: CostMissing[];
+  /** Names of the recipes that use it, without the `retiradas` (preparations) */
+  usedIn: string[];
+}
+
+/** One line of a product's breakdown */
+export interface CostPart {
+  name: string;
+  detail: string;
+  cost: number | null;
+}
+
+export interface CostProduct {
+  /** `getLineId`: "sb-salmon#crudo", "combo-salmon@24" */
+  id: string;
+  name: string;
+  section: DiscountSection;
+  price: number;
+  onSale: boolean;
+  food: number | null;
+  packaging: number | null;
+  cost: number | null;
+  /** price − cost: what's left before salaries, rent and bills */
+  margin: number | null;
+  /** cost as a whole % of the price */
+  share: number | null;
+  /** Price that would bring the cost down to the goal; null when it's already there */
+  goalPrice: number | null;
+  parts: CostPart[];
+  missing: CostMissing[];
+  /** Ingredients that lose weight and nobody here weighed yet: this cost is an estimate */
+  unweighed: string[];
+  /** Units sold in the last `StaffCosts.days` */
+  sold: number;
+}
+
+/** GET /api/local/costos (admin), and the answer to every `CostAction` */
+export interface StaffCosts {
+  /** Ingredients and packaging up to this % of the price */
+  goal: number;
+  days: number;
+  products: CostProduct[];
+  items: CostItem[];
+  recipes: CostRecipe[];
+  /** Sold units that don't match the menu (typed by hand, old sizes) */
+  unmatched: number;
+  /** False until the owner loads what each combo brings (Adelantar → Combos) */
+  combosSaved: boolean;
+  piecesPerRoll: number;
+}
+
+/** POST /api/local/costos (admin) */
+export type CostAction =
+  | { action: 'insumo'; id: string | null; name: string; unit: CostUnit }
+  | { action: 'borrar-insumo'; id: string }
+  | {
+      action: 'precio';
+      itemId: string;
+      kind: CostPriceKind;
+      form: string;
+      day: string;
+      quantity: number;
+      total: number;
+      supplier: string;
+      note: string;
+    }
+  | { action: 'borrar-precio'; id: string }
+  | { action: 'pesada'; itemId: string; form: string; day: string; steps: CostStep[]; note: string }
+  | { action: 'borrar-pesada'; id: string }
+  | { action: 'receta'; id: string; lines: CostRecipeLine[] }
+  | { action: 'preparacion'; id: string | null; name: string; unit: CostUnit; makes: number; lines: CostRecipeLine[] }
+  | { action: 'borrar-preparacion'; id: string }
+  | { action: 'meta'; goal: number };
