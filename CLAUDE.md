@@ -118,7 +118,7 @@ En lugar de WhatsApp, el pedido va a nuestro servidor y lo recibe la app de escr
 **Probado:** pedidos a mano (API con errores, agotados, pausa, códigos y flujo web sin cambios; pantalla en el navegador con el puente simulado hasta confirmar, imprimir y descartar); falta en la app real y en la ticketera. Observaciones, pago mixto y ventas (API con errores, cobro mixto, Excel generado y leído de vuelta, checkout en el navegador); falta en la app real y en la ticketera. Comanda impresa en la TM-T20 (80 mm: se imprimen 72 mm). Menú de hoy (API con errores, menú y Arma tu combo desteñidos, carrito y checkout bloqueados, pausa en banda/carrito/caja, rechazo del servidor con uno y dos agotados, pantalla "Menú" de la app en el navegador). API completa con errores (código malo, día cerrado, celular inválido, producto inexistente, total recalculado), checkout en navegador de celular de punta a punta con la página de estado, la app real (ingreso, pedido nuevo, confirmar +45 min, mensaje armado) y la comanda vista a 80 mm. `tsc`, lint y `next build` pasan.
 
 **Falta (app de pedidos):**
-- [ ] **Costos y Gestión (app 0.13.0):** publicar (respaldo, deploy con la migración 20, cargar el archivo privado por la entrada estándar, instalador) y que el dueño pese el salmón, los langostinos y un roll entero.
+- [ ] **Costos y Gestión (app 0.13.0):** publicada el 2027-01-02 con los precios y recetas del dueño cargados. Falta verla en la PC del local, pesar el salmón, los langostinos y un roll entero, y cargar qué trae cada combo en Adelantar → Combos.
 - [ ] **Revisar (2026-11-12): "la app 0.2.0 no abre con el servidor configurado".** En la PC de desarrollo la 0.2.0 instalada abre con `https://ensushi.ar`, con sesión y datos: falta saber qué se ve en la PC del local.
 - [x] El comentario de `serverUrl` en `desktop/src/shared/bridge.ts` ya dice `https://ensushi.ar`.
 - [x] Servidor en marcha (2026-11-11): `ensushi.ar` corre `app-pedidos` en el VPS propio con PostgreSQL 18, Caddy detrás de Cloudflare (nube naranja; Caddy toma la IP real de `CF-Connecting-IP` solo desde rangos de Cloudflare) y correo por Resend (SMTP, `pedidos@ensushi.ar`, llega a Principal en Gmail). Datos y comandos en `VPS-pendientes.md` (no se versiona). Probado ahí: pedido web de punta a punta, app 0.1.1, confirmar y comanda impresa.
@@ -167,7 +167,7 @@ En lugar de WhatsApp, el pedido va a nuestro servidor y lo recibe la app de escr
 
 ## Plan de mejoras (2027)
 - El plan completo, por etapas, está en `docs/privado/2027-01-02-plan-de-mejoras.md`, solo en la PC del dueño: `docs/privado/` no se versiona porque **el repositorio de GitHub es público**. Costos, recetas, proveedores y planes del negocio van ahí, nunca en código, pruebas, commits ni archivos versionados.
-- **Etapa 1, Costos y Gestión** (app 0.13.0, migración 20): hecha y probada en la rama local `costos`; falta publicarla. Diseño en `docs/superpowers/specs/2027-01-02-costos-design.md`, tareas en `docs/superpowers/plans/2027-01-02-costos.md`, cómo funciona en "Pedidos por app".
+- **Etapa 1, Costos y Gestión** (app 0.13.0, migración 20): publicada el 2027-01-02. Diseño en `docs/superpowers/specs/2027-01-02-costos-design.md`, tareas en `docs/superpowers/plans/2027-01-02-costos.md`, cómo funciona en "Pedidos por app".
 - Se programa gastando menos (pedido del dueño): `ensushi-constructor` (Sonnet) hace una tarea por vez y `ensushi-mecanico` (Haiku) lo mecánico, los dos sin cargar este archivo (`.claude/agents/`); la sesión principal diseña, revisa cada cambio y lo prueba en pantalla.
 
 ## Ideas post-V1
