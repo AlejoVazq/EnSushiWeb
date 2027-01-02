@@ -63,6 +63,10 @@ test('starts empty: nothing has a cost, and everything says what is missing', as
   // What loses weight asks to be weighed; what is counted doesn't, and has no steps
   assert.deepEqual(costs.items.filter((item) => item.toWeigh).map(({ id }) => id), ['atun', 'langostino', 'salmon']);
   assert.deepEqual(itemOf(costs, 'palta').stepLabels, []);
+  // A recipe is on sale when something on sale takes it
+  const onSale = (id: string) => costs.recipes.find((recipe) => recipe.id === id)?.onSale;
+  assert.deepEqual([onSale('roll:salmón'), onSale('sb-salmon#crudo'), onSale('prep:arroz')], [true, true, true]);
+  assert.equal(onSale('nigiri-salmon'), productOf(costs, 'nigiri-salmon').onSale);
 });
 
 test('a burger gets its cost from what was paid, what ends up used and its recipe', async () => {

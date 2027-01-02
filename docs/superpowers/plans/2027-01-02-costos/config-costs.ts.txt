@@ -28,7 +28,7 @@ export const COST_ITEM_DEFAULTS: Readonly<Record<string, CostItemDefaults>> = {
     steps: ['Como vino', 'Limpio', 'Porcionado'],
     references: { Entero: 0.64, 'Filet con piel': 0.91, 'Filet limpio': 1 },
   },
-  langostino: { forms: ['Pelado y devenado', 'Entero'], steps: ['Congelado', 'Descongelado', 'Frito', 'Usado en la noche'] },
+  langostino: { forms: ['Pelado y desvenado', 'Entero'], steps: ['Congelado', 'Descongelado', 'Frito', 'Usado en la noche'] },
   atun: { forms: ['Lata (escurrido)', 'Lomo'], steps: ['Como vino', 'Limpio'], references: { 'Lata (escurrido)': 1, Lomo: 0.8 } },
   palta: { forms: ['Suelta', 'Cajón mediano', 'Cajón grande'] },
 };

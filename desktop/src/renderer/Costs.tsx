@@ -4,6 +4,7 @@ import type { CostAction, CostMissing, StaffCosts } from '../../../src/types/ped
 
 import { CostItems } from './CostItems';
 import { CostProducts } from './CostProducts';
+import { CostRecipes } from './CostRecipes';
 import { errorOf } from './ui';
 
 /** "Costos" (only the owner): what each product costs to make and what it leaves */
@@ -28,10 +29,6 @@ export interface CostsProps {
 export interface CostTabProps extends CostsProps {
   openId: string | null;
   onOpen: (id: string | null) => void;
-}
-
-function CostRecipes(_props: CostTabProps) {
-  return <h2>Recetas</h2>;
 }
 
 /** `visible`: reloads each time it's opened */

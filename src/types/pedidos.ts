@@ -861,6 +861,8 @@ export interface CostRecipe {
   missing: CostMissing[];
   /** Names of the recipes that use it, without the `retiradas` (preparations) */
   usedIn: string[];
+  /** Something on sale takes it: until then, a recipe not loaded isn't missing */
+  onSale: boolean;
 }
 
 /** One line of a product's breakdown */

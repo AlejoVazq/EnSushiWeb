@@ -1,10 +1,12 @@
 import { Fragment, useState, type FormEvent } from 'react';
 
-import { formatQuantity, perBigUnit, readPesos, readQuantity, type QuantityInput } from '../../../src/lib/costs/quantity';
+import { formatQuantity, readPesos, readQuantity, type QuantityInput } from '../../../src/lib/costs/quantity';
+import { isFried, shareOf } from '../../../src/lib/costs/weighing';
 import type { CostForm, CostItem, CostPrice, CostPriceKind, CostUnit, CostWeighing } from '../../../src/types/pedidos';
 import { formatPrice } from '../shared/textos';
 import { formatDay, today } from '../shared/ventas';
 
+import { Confirm, RowName, UNITS, unitPriceText, useSave } from './costForms';
 import type { CostsProps, CostTabProps } from './Costs';
 
 /** "Insumos": what each ingredient and supply costs, and loading what was bought, asked for or weighed */
@@ -14,21 +16,9 @@ const MAX_STEPS = 6;
 /** A new price this many times higher or lower than the last one is probably a typo */
 const ODD_RATIO = 5;
 
-const UNITS: readonly { id: CostUnit; label: string }[] = [
-  { id: 'g', label: 'Se pesa' },
-  { id: 'ml', label: 'Es líquido' },
-  { id: 'u', label: 'Se cuenta' },
-];
-
 const formName = (form: string): string => form || USUAL;
 const percent = (share: number): string => `${Math.round(share * 100)} %`;
 const shortDay = (day: string): string => formatDay(day).slice(0, 5);
-
-const unitPriceText = (unitPrice: number, unit: CostUnit): string => {
-  const { amount, per } = perBigUnit(unitPrice, unit);
-  // The sign never ends a line without its number
-  return `${formatPrice(amount).replace(' ', '\u00a0')} ${per}`;
-};
 
 const priceText = (price: CostPrice, unit: CostUnit): string => unitPriceText(price.total / price.quantity, unit);
 
@@ -56,60 +46,6 @@ const weeklyText = (use: number, unit: CostUnit): string => {
 };
 
 // ─── Small pieces ───────────────────────────────────────────────────────────
-
-interface ConfirmProps {
-  question: string;
-  detail?: string;
-  /** Resolves to the error to show, or null */
-  onYes: () => Promise<string | null>;
-  onNo: () => void;
-}
-
-/** Deleting, confirmed in place */
-function Confirm({ question, detail, onYes, onNo }: ConfirmProps) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const yes = async () => {
-    setBusy(true);
-    setError(null);
-    const failed = await onYes();
-    setBusy(false);
-    if (failed) setError(failed);
-  };
-
-  return (
-    <div className="cost-confirm">
-      <p>
-        <strong>{question}</strong> {detail}
-      </p>
-      <div className="inline">
-        <button className="btn sm danger" disabled={busy} onClick={() => void yes()}>
-          {busy ? 'Borrando…' : 'Sí, borrar'}
-        </button>
-        <button className="btn sm" onClick={onNo}>
-          No
-        </button>
-      </div>
-      {error && <p className="error small">{error}</p>}
-    </div>
-  );
-}
-
-/** Saving state of a form: what was typed stays if it fails */
-const useSave = () => {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const save = async (send: () => Promise<string | null>, done: () => void) => {
-    setSaving(true);
-    setError(null);
-    const failed = await send();
-    setSaving(false);
-    if (failed) setError(failed);
-    else done();
-  };
-  return { saving, error, save };
-};
 
 interface UnitPickerProps {
   unit: CostUnit;
@@ -301,9 +237,8 @@ function WeighingForm({ item, act, onClose }: ItemFormProps) {
     .map((step) => ({ label: step.label.trim(), quantity: readQuantity(step.value, input) }));
   const steps = typed.flatMap(({ label, quantity }) => (quantity !== null && label ? [{ label, quantity }] : []));
   const unreadable = typed.some((step) => step.quantity === null);
-  const first = values[0] ? steps[0]?.quantity : undefined;
-  const last = steps.at(-1)?.quantity;
-  const share = first && last && steps.length >= 2 ? last / first : null;
+  const weighed = Boolean(values[0]) && steps.length >= 2;
+  const share = weighed ? shareOf([{ steps }]) : null;
   const ready = share !== null && steps.length === typed.length && chosen.ready;
 
   const clean = (value: string) => value.replace(/[^\d.,]/g, '').slice(0, 10);
@@ -361,7 +296,15 @@ function WeighingForm({ item, act, onClose }: ItemFormProps) {
       </div>
       {unreadable && <p className="flag">Revisá la cantidad.</p>}
       {share !== null && <p className="num">Se aprovecha el {percent(share)}.</p>}
-      <p className="muted">Los recortes que usás en otro plato cuentan como aprovechados.</p>
+      {weighed && share === null ? (
+        <p className="flag">Cargá también cuánto pesaba antes de empanar: al freír suma panko y aceite.</p>
+      ) : (
+        <p className="muted">
+          {item.stepLabels.some(isFried)
+            ? 'Lo que suma al freír no cuenta: es panko y aceite.'
+            : 'Los recortes que usás en otro plato cuentan como aprovechados.'}
+        </p>
+      )}
       <div className="inline">
         <button type="submit" className="btn primary" disabled={!ready || saving}>
           {saving ? 'Guardando…' : 'Guardar pesada'}
@@ -516,9 +459,8 @@ const weighedText = (weighing: CostWeighing, unit: CostUnit): string =>
   weighing.steps.map((step) => formatQuantity(step.quantity, unit)).join(' → ');
 
 const weighedShare = (weighing: CostWeighing): string => {
-  const first = weighing.steps[0]?.quantity;
-  const last = weighing.steps.at(-1)?.quantity;
-  return first && last ? percent(last / first) : '';
+  const share = shareOf([weighing]);
+  return share === null ? '' : percent(share);
 };
 
 function WeighingHistory({ item, act }: HistoryProps) {
@@ -706,17 +648,10 @@ function ItemTable({ items, onOpen }: { items: readonly CostItem[]; onOpen: Cost
           const toWeigh = !share && item.toWeigh;
           const price = item.current && priceText(item.current, item.unit);
           const note = item.current && priceNote(item.current, item.change);
-          const lastWord = item.name.lastIndexOf(' ') + 1;
           return (
             <tr key={item.id}>
               <td>
-                <button className="row-link name" onClick={() => onOpen(item.id)}>
-                  {item.name.slice(0, lastWord)}
-                  {/* The chevron never goes alone to the next line */}
-                  <span className="tail">
-                    {item.name.slice(lastWord)} <span aria-hidden="true" className="chevron">›</span>
-                  </span>
-                </button>
+                <RowName name={item.name} onClick={() => onOpen(item.id)} />
               </td>
               <td className="amt wide-only">
                 {price ?? <span className="flag">Sin precio</span>}

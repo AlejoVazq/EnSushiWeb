@@ -3,10 +3,8 @@ import { Fragment, useState } from 'react';
 import type { CostProduct, StaffCosts } from '../../../src/types/pedidos';
 import { formatPrice, sectionLabel } from '../shared/textos';
 
+import { MissingLinks } from './costForms';
 import type { CostsProps } from './Costs';
-
-/** How many missing things a product lists before "y N más" */
-const MISSING_SHOWN = 3;
 
 const money = (value: number | null): string => (value === null ? '—' : formatPrice(Math.round(value)));
 
@@ -110,19 +108,7 @@ function ProductTable({ products, costs, goTo, open, onToggle }: TableProps) {
                   </>
                 ) : (
                   <td colSpan={5} className="missing">
-                    Falta:{' '}
-                    {product.missing.slice(0, MISSING_SHOWN).map((missing, index) => (
-                      <Fragment key={`${missing.kind}-${missing.ref}`}>
-                        {/* The separator stays with the link before it, not at the start of a line */}
-                        <span className="item">
-                          <button className="row-link" onClick={() => goTo(missing)}>
-                            {missing.kind === 'precio' ? 'precio' : 'receta'} de {missing.name}
-                          </button>
-                          {(index < MISSING_SHOWN - 1 ? index < product.missing.length - 1 : product.missing.length > MISSING_SHOWN) && ' ·'}
-                        </span>{' '}
-                      </Fragment>
-                    ))}
-                    {product.missing.length > MISSING_SHOWN && `y ${product.missing.length - MISSING_SHOWN} más`}
+                    <MissingLinks missing={product.missing} goTo={goTo} />
                   </td>
                 )}
                 {(estimate || under) && (

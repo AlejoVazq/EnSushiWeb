@@ -230,6 +230,7 @@ export const getCosts = async (date: Date): Promise<StaffCosts> => {
   const book: CostBook = { items: new Map(items.map((item) => [item.id, item])), recipes };
 
   const exists = new Set([...data.items.map((item) => `item:${item.id}`), ...preparations.map((row) => row.id)]);
+  const selling = new Set(products.filter((product) => product.onSale).flatMap((product) => product.takes.map(({ ref }) => ref)));
   const recipeOf = (
     recipe: Pick<CostRecipe, 'id' | 'name' | 'group' | 'makes' | 'unit' | 'makesLabel' | 'lines'>,
     suggested: readonly string[],
@@ -242,6 +243,7 @@ export const getCosts = async (date: Date): Promise<StaffCosts> => {
       cost: costed?.cost ?? null,
       missing: costed?.missing ?? [],
       usedIn,
+      onSale: recipe.group === 'preparaciones' || selling.has(recipe.id),
     };
   };
 

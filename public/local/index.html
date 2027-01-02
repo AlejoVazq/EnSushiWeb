@@ -393,7 +393,23 @@
         .cost-table.items td:nth-child(4) { padding-right: 0; }
         .cost-table.forms th:nth-child(2), .cost-table.forms th:nth-child(3), .cost-table.forms th:nth-child(4) { width: 140px; }
         .cost-table.forms th:nth-child(5) { width: 284px; }
+        .cost-table.recipes th:nth-child(2) { width: 60%; }
+        .cost-table.recipes td:nth-child(2) { padding-right: 0; text-align: right; }
       }
+      .cost-table.recipes .tag { margin-left: 8px; }
+      .cost-recipe [aria-invalid='true'] { border-color: var(--error); }
+      .recipe-body { display: grid; gap: 8px; justify-self: stretch; max-width: 680px; }
+      .recipe-lines { list-style: none; margin: 0; padding: 0; }
+      .recipe-lines li, .recipe-total { display: grid; grid-template-columns: minmax(0, 1fr) 140px 130px 72px; gap: 4px 12px; align-items: center; }
+      .recipe-lines li { padding: 6px 0; border-top: 1px solid var(--hairline); }
+      .recipe-lines .qty { display: flex; align-items: center; gap: 8px; }
+      .recipe-lines .qty input { width: 96px; text-align: right; }
+      .recipe-lines .cost, .recipe-total > :nth-child(n + 2) { text-align: right; }
+      .recipe-lines .bad { grid-column: 2 / -1; }
+      .recipe-total { padding-top: 8px; border-top: 1.5px solid var(--washi); }
+      .recipe-total > :nth-child(2) { grid-column: 3; }
+      .recipe-total > :nth-child(3) { grid-area: 2 / 2 / auto / 4; }
+      .recipe-missing .item { white-space: nowrap; }
 
       /* ── Stock ── */
       .stock-alert { width: 80px; }
@@ -548,7 +564,17 @@
         .cost-table.history td.actions { grid-row: 1; width: auto; padding: 0; }
         .cost-table.history td.full { grid-column: 1 / -1; }
         .cost-table.history .mobile-only { display: inline; }
-        .cost-table.items .row-link { min-height: 40px; }
+        .cost-table.items .row-link, .cost-table.recipes .row-link, .cost-table.recipes td.missing .row-link { min-height: 40px; }
+        .cost-table.recipes tr { grid-template-columns: minmax(0, 1fr) auto; }
+        /* Name on top; quantity, cost and "Sacar" below it */
+        .recipe-lines li { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; }
+        .recipe-lines .name { grid-column: 1 / -1; }
+        .recipe-lines .qty input { width: 88px; }
+        .recipe-lines .bad { grid-column: 1 / -1; }
+        .recipe-lines .row-link, .recipe-missing .row-link { min-height: 40px; }
+        .recipe-total { grid-template-columns: minmax(0, 1fr) auto; padding-right: 0; }
+        .recipe-total > :nth-child(2) { grid-column: 2; }
+        .recipe-total > :nth-child(3) { grid-area: 2 / 1 / auto / -1; }
         .cost-fields, .stock-form { flex-direction: column; align-items: stretch; }
         .cost-fields > .btn { align-self: flex-start; }
         .cost-fields .w-sm, .cost-fields .w-md, .stock-form .w-sm, .stock-form .w-md, .cost-other { width: 100%; }
