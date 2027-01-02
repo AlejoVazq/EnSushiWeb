@@ -1,7 +1,7 @@
 // Screenshots of the shop's app (its browser version, public/local/) with sample answers: no server, no database and no
 // login. Build it first: cd desktop && node build.mjs
 //
-//   node scripts/captura-app.mjs --datos muestra.json --salida CARPETA "Stock" "Stock > Cargar compra > Cuántos entraron=20"
+//   npm run captura-app -- --datos scripts/muestras/costos.json --salida CARPETA "Stock" "Stock > Cargar compra > Cuántos entraron=20"
 //
 // Each text is one screenshot: what to do, in order. "Stock" presses the button that says so; "Cuántos entraron=20"
 // types 20 in the field with that label. It takes each one on a PC and on a phone, warns (△) about anything that has to

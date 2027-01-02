@@ -306,7 +306,9 @@ Una sola columna en el celular y dos desde `lg` (formulario a la izquierda, resu
 ## App del local (`desktop/`)
 
 La misma tinta y las mismas letras que la web, para una PC de cocina: se lee desde un paso atrás, con letra más grande. Los tokens están copiados en `desktop/src/renderer/index.html`, y las letras viajan con la app (`desktop/src/renderer/fonts/`).
-- **Menú lateral** (208px, `sumi-1`): Pedidos (con la cifra de sin responder en grafito lleno), En cocina, Nuevo pedido; después Menú de hoy, Códigos, Ventas y Ajustes. Abajo, la conexión, el aviso de versión nueva y Salir.
+- **Menú lateral** (208px, `sumi-1`): Pedidos (con la cifra de sin responder en grafito lleno), En cocina, Nuevo pedido y lo demás de la noche. El administrador tiene arriba el selector **Local | Gestión** (el control segmentado de siempre); Gestión lleva Adelantar, Ventas, Costos y Stock, y se abre en la última que se usó. En el celular el menú es una barra arriba que se desliza, con el selector fijo a la izquierda. Abajo, la conexión, el aviso de versión nueva y Salir.
+- **Tablas de plata** (`.cost-table`): los números a la derecha, con la última columna contra el borde. En el celular cada fila es su propia grilla: arriba el nombre y el número que importa, abajo lo demás en letra chica. Nunca se desliza de costado.
+- **Lo que falta cargar** va en rosa frío y es un link a donde se carga. Lo que todavía no se vende va en gris: no es una falta.
 - **Estados sin color nuevo:** nuevo = etiqueta grafito llena y fila `sumi-1`; confirmado = contorno con tilde; rechazado = punteado y desteñido. El rosa frío es para lo atrasado ("hace 6 min" pasados los 3, "atrasado 5 min" en cocina) y lo que falta ("falta el cobro").
 - **Banda grafito** arriba en cualquier pantalla mientras hay pedidos sin responder; la de pausa va en `sumi-1` con filete.
 - **Verde (`--go` #1d7348) solo para "Confirmar y abrir WhatsApp"**, la placa de 56px del pedido (Rechazar es la misma placa en grafito). El bermellón no aparece en la app, porque en la web significa "en tu pedido".

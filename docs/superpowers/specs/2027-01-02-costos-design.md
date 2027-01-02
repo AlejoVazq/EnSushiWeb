@@ -142,7 +142,7 @@ Los ingredientes ya vienen sugeridos según la descripción de la carta: faltan 
 - **Uso por semana:** lo que sale de las recetas por lo vendido en 28 días. Lo escrito a mano no se puede contar y la pantalla dice cuántas unidades son.
 - **Conviene si baja de:** lo que cuesta la mejor de las otras formas, lista para usar, por lo que se aprovecha de ésta.
 
-Todo esto ya está escrito y probado fuera de la app: 25 pruebas, en `docs/superpowers/plans/2027-01-02-costos/`.
+Todo esto está en `src/lib/costs/` y se prueba con `npm run test:costos`.
 
 ## Qué se carga y cuándo
 
