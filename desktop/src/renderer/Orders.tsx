@@ -7,6 +7,7 @@ import { formatDay, today } from '../shared/ventas';
 
 import { Cash } from './Cash';
 import { Clients } from './Clients';
+import { Costs } from './Costs';
 import { DiscountCodes } from './DiscountCodes';
 import { Kitchen } from './Kitchen';
 import { MenuToday, changeMenu } from './MenuToday';
@@ -65,9 +66,12 @@ const dayBefore = (day: string): string => new Date(Date.parse(`${day}T12:00:00Z
 const dayLabel = (day: string): string =>
   `${new Date(`${day}T12:00:00Z`).toLocaleDateString('es-AR', { weekday: 'short', timeZone: 'UTC' }).replace('.', '')} ${formatDay(day).slice(0, 5)}`;
 
-type Panel = 'pedidos' | 'cocina' | 'adelantar' | 'mapa' | 'repartir' | 'nuevo' | 'caja' | 'menu' | 'codigos' | 'ventas' | 'stock' | 'clientes' | 'ajustes';
+type Panel = 'pedidos' | 'cocina' | 'adelantar' | 'mapa' | 'repartir' | 'nuevo' | 'caja' | 'menu' | 'codigos' | 'ventas' | 'costos' | 'stock' | 'clientes' | 'ajustes';
 
-/** `adminOnly`: only the admin's user sees it (the kitchen doesn't see the day's sales) */
+/**
+ * `adminOnly`: only the admin's user sees it (the kitchen doesn't see the day's sales). For the admin these are the
+ * "Gestión" side of the rail, and the rest are "Local"
+ */
 const NAV: readonly { panel: Panel; label: string; icon: IconName; adminOnly?: true }[] = [
   { panel: 'pedidos', label: 'Pedidos', icon: 'inbox' },
   { panel: 'cocina', label: 'En cocina', icon: 'pot' },
@@ -79,10 +83,20 @@ const NAV: readonly { panel: Panel; label: string; icon: IconName; adminOnly?: t
   { panel: 'menu', label: 'Menú de hoy', icon: 'utensils' },
   { panel: 'codigos', label: 'Códigos', icon: 'tag' },
   { panel: 'ventas', label: 'Ventas', icon: 'chart', adminOnly: true },
+  { panel: 'costos', label: 'Costos', icon: 'scale', adminOnly: true },
   { panel: 'stock', label: 'Stock', icon: 'box', adminOnly: true },
   { panel: 'clientes', label: 'Clientes', icon: 'users' },
   { panel: 'ajustes', label: 'Ajustes', icon: 'sliders' },
 ];
+
+type Side = 'local' | 'gestion';
+
+const SIDES: readonly { id: Side; label: string }[] = [
+  { id: 'local', label: 'Local' },
+  { id: 'gestion', label: 'Gestión' },
+];
+
+const sideOf = (panel: Panel): Side => (NAV.find((item) => item.panel === panel)?.adminOnly ? 'gestion' : 'local');
 
 interface OrdersProps {
   settings: Settings;
@@ -101,6 +115,14 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const [pastOrders, setPastOrders] = useState<StaffOrder[] | null>(null);
   const [pastError, setPastError] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('pedidos');
+  // The last screen seen on each side of the rail, to go back to it (however it was left)
+  const lastPanel = useRef<Record<Side, Panel>>({ local: 'pedidos', gestion: 'adelantar' });
+  const rail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    lastPanel.current[sideOf(panel)] = panel;
+    // On the phone the rail slides: the open section stays in view, also when changing sides
+    rail.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [panel]);
   // A client's page opened from an order (null = the list of clients)
   const [clientId, setClientId] = useState<string | null>(null);
   // Changing it starts the new order over
@@ -379,7 +401,8 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
   const shownConfirmed = shown.filter((order) => order.status === 'confirmado');
   // The day's sales only for the admin: the kitchen sees how many, not how much
   const confirmedTotal = role === 'admin' ? ` · ${formatPrice(shownConfirmed.reduce((sum, order) => sum + order.total, 0))}` : '';
-  const nav = NAV.filter((item) => !item.adminOnly || role === 'admin');
+  const side = sideOf(panel);
+  const nav = NAV.filter((item) => (role === 'admin' ? sideOf(item.panel) === side : !item.adminOnly));
   // Tonight's drivers first, then the usual ones
   const drivers = [...new Set([...orders.flatMap((order) => (order.driver ? [order.driver] : [])), ...usualDrivers])];
   // The list re-renders with every poll (5 s), enough to keep "hace N min" current
@@ -463,8 +486,28 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
 
   return (
     <div className="shell">
-      <aside className="rail">
+      <aside className="rail" ref={rail}>
         <img className="logo" src="logo.png" alt="EnSushi" />
+        {role === 'admin' && (
+          <div className="seg sides" role="group" aria-label="Parte">
+            {SIDES.map((option) => (
+              <button
+                key={option.id}
+                aria-pressed={side === option.id}
+                onClick={() => {
+                  if (option.id !== side) setPanel(lastPanel.current[option.id]);
+                }}
+              >
+                {option.label}
+                {option.id === 'gestion' && side === 'local' && lowStock > 0 && (
+                  <span className="count" aria-label={`${lowStock} insumos con poco stock`}>
+                    {lowStock}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
         <nav aria-label="Secciones">
           {nav.map((item) => (
             <div key={item.panel} style={{ display: 'contents' }}>
@@ -693,6 +736,11 @@ export function Orders({ settings, onSettingsSaved, onLoggedOut, updateVersion }
           {panel === 'adelantar' && role === 'admin' && <Prep />}
           {panel === 'ventas' && role === 'admin' && <Sales />}
           {panel === 'stock' && role === 'admin' && <Stock onLow={setLowStock} />}
+          {role === 'admin' && (
+            <div hidden={panel !== 'costos'}>
+              <Costs visible={panel === 'costos'} />
+            </div>
+          )}
           {panel === 'mapa' && <MapScreen orders={orders} server={settings.serverUrl} onOpen={openOrder} canFixShop={role === 'admin'} />}
           {panel === 'repartir' && username && <DeliveryApp username={username} server={settings.serverUrl} embedded onLoggedOut={onLoggedOut} />}
           {panel === 'clientes' && <Clients openId={clientId} onOpen={setClientId} server={settings.serverUrl} />}

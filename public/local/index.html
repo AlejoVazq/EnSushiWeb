@@ -166,7 +166,11 @@
       }
       .nav:hover { background: var(--sumi-2); color: var(--washi); }
       .nav[aria-current='page'] { background: var(--sumi-2); color: var(--washi); font-weight: 700; box-shadow: inset 0 0 0 1px var(--washi); }
-      .nav .count { margin-left: auto; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 6px; background: var(--washi); color: var(--sumi); font: 700 14px/26px var(--display); text-align: center; font-variant-numeric: tabular-nums; }
+      .nav .count, .sides .count { margin-left: auto; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 6px; background: var(--washi); color: var(--sumi); font: 700 14px/26px var(--display); text-align: center; font-variant-numeric: tabular-nums; }
+      /* The admin's two halves of the rail */
+      .rail .sides { display: flex; flex: none; margin-bottom: 10px; }
+      .rail .sides button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; white-space: nowrap; }
+      .sides .count { margin-left: 0; }
       .nav .count.soft { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
       .rail .foot { margin-top: auto; padding-top: 16px; display: grid; gap: 8px; font-size: 13px; color: var(--washi-muted); }
       .rail .live { display: flex; align-items: center; gap: 8px; padding: 0 12px; }
@@ -341,6 +345,34 @@
       .prep-roll label { display: inline-flex; align-items: center; gap: 6px; }
       .prep-count { width: 58px; flex: none; text-align: center; }
 
+      /* ── Costos ── */
+      .costs .page-head > .seg { display: inline-flex; }
+      .cost-products { display: grid; gap: 20px; }
+      .cost-goal { line-height: 2.9; }
+      .cost-goal input { margin: 0 4px; line-height: 1.5; }
+      .cost-goal .btn, .cost-goal .error { margin-left: 8px; }
+      .cost-table td.missing .item { white-space: nowrap; }
+      .cost-table { table-layout: fixed; }
+      .cost-table th:nth-child(2), .cost-table th:nth-child(3) { width: 112px; }
+      .cost-table th:nth-child(4) { width: 136px; }
+      .cost-table th:nth-child(5) { width: 104px; }
+      .cost-table th:nth-child(6) { width: 160px; }
+      /* The last column that shows; td.under, for the phone, comes after it */
+      .cost-table td:nth-child(6) { padding-right: 0; }
+      .cost-table td.missing { padding-left: 24px; font-size: 15px; color: var(--washi-muted); }
+      .cost-table td.missing .row-link { color: var(--washi); }
+      .cost-table td.under { display: none; }
+      .cost-table .name .tail { white-space: nowrap; }
+      .cost-table .name .chevron { color: var(--washi-muted); }
+      .cost-table .name[aria-expanded='true'] .chevron { display: inline-block; transform: rotate(90deg); }
+      .cost-table .breakdown td { border-top: 0; padding-top: 0; font-size: 15px; }
+      .cost-table .breakdown ul { list-style: none; margin: 0 0 8px; padding: 0; max-width: 640px; }
+      .cost-table .breakdown li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 84px; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--hairline); }
+      .cost-table .breakdown li > :last-child { text-align: right; }
+      details.block { display: block; }
+      details.block summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+      details.block[open] summary { margin-bottom: 12px; }
+
       /* ── New order ── */
       .new-order { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 20px; align-items: start; }
       .stepper { display: inline-flex; align-items: center; gap: 4px; }
@@ -418,10 +450,14 @@
         html, body, #root { height: 100dvh; }
         .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
         .rail { flex-direction: row; align-items: center; gap: 4px; padding: 6px 8px; padding-top: max(6px, env(safe-area-inset-top)); border-right: 0; border-bottom: 1px solid var(--hairline); overflow-x: auto; overflow-y: hidden; }
+        /* Room for the sides' selector, which stays on top of what slides */
+        .rail { scroll-padding-left: 190px; }
         .rail .logo, .rail .sep { display: none; }
         .rail nav { flex-direction: row; gap: 2px; }
         .nav { width: auto; min-height: 40px; padding: 0 10px; gap: 8px; white-space: nowrap; font-size: 14px; }
         .nav .count { margin-left: 2px; }
+        /* Stays in view while the sections slide under it; the ring hides what goes by its round corners */
+        .rail .sides { position: sticky; left: 0; z-index: 1; margin: 0 4px 0 0; box-shadow: 0 0 0 8px var(--sumi-1); }
         .rail .foot { margin: 0 0 0 auto; padding: 0; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
         .rail .live { padding: 0 6px; font-size: 12px; }
         .rail .note { display: flex; align-items: center; margin: 0; padding: 4px 8px; }
@@ -460,6 +496,25 @@
         .figures > div:nth-child(3) { border-left: 0; }
         .page table { display: block; overflow-x: auto; }
         .w-md { width: 100%; }
+        .costs .page-head .end { margin-left: 0; }
+        .costs .block { padding: 14px; }
+        .costs .wide-only { display: none; }
+        /* Each row is its own grid: what's under the name and what's missing take the whole width */
+        .page .cost-table { display: block; overflow: visible; }
+        .cost-table thead, .cost-table tbody { display: block; }
+        .cost-table tr { display: grid; grid-template-columns: minmax(0, 1fr) 104px 70px; column-gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--hairline); }
+        .cost-table thead tr { border-top: 0; padding: 0; }
+        .cost-table th, .cost-table td { display: block; padding: 0; border: 0; }
+        .cost-table th:nth-child(n) { width: auto; }
+        .cost-table th.wide-only, .cost-table td.wide-only { display: none; }
+        .cost-table td:first-child, .cost-table td.amt { grid-row: 1; }
+        .cost-table td.under, .cost-table td.missing, .cost-table .breakdown td { display: block; grid-column: 1 / -1; }
+        .cost-table td.missing { padding: 2px 0 0; }
+        .cost-table td.missing .row-link { min-height: 32px; }
+        .cost-table .breakdown { border-top: 0; padding-top: 0; }
+        .cost-table .breakdown li { grid-template-columns: minmax(0, 1fr) 72px; gap: 0 8px; }
+        .cost-table .breakdown li > :nth-child(2) { grid-row: 2; grid-column: 1; font-size: 14px; }
+        .cost-table .breakdown li > :last-child { grid-row: 1; grid-column: 2; }
       }
       /* Touch screens: no keyboard shortcuts to show */
       @media (hover: none) {
