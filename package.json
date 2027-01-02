@@ -12,7 +12,7 @@
     "adelantar-prueba": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-alias.mjs scripts/adelantar-prueba.ts",
     "test:repartos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-alias.mjs --test scripts/routes.test.ts scripts/streets.test.ts scripts/lanes.test.ts scripts/tripColors.test.ts",
     "calles": "node scripts/calles.mjs",
-    "test:costos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-alias.mjs --test --test-force-exit scripts/costs.test.ts",
+    "test:costos": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/lib/ts-alias.mjs --test --test-force-exit scripts/costs.test.ts scripts/costs.server.test.ts",
     "captura-app": "node scripts/captura-app.mjs"
   },
   "dependencies": {

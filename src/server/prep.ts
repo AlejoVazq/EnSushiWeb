@@ -96,7 +96,7 @@ const readSettings = (raw: unknown): Read<PrepSettings> => {
 };
 
 /** What the owner saved. A combo whose sizes changed on the menu since then doesn't add up any more: it has to be loaded again */
-const getSettings = async (db: Queryable): Promise<PrepSettings> => {
+export const getPrepSettings = async (db: Queryable): Promise<PrepSettings> => {
   const settings: PrepSettings = { piecesPerRoll: DEFAULT_PIECES_PER_ROLL, combos: {}, levels: { ...DEFAULT_LEVELS } };
   const [row] = await db.query<{ value: string }>('SELECT value FROM shop_settings WHERE key = $1', [SETTINGS_KEY]);
   const saved: unknown = row ? JSON.parse(row.value) : null;
@@ -185,7 +185,7 @@ const workOut = async (db: Queryable, date: Date, day: string, settings: PrepSet
 /** GET /api/local/adelantar?dia=AAAA-MM-DD: `requested` is one of the next opening days; anything else shows the next one */
 export const getPrep = async (date: Date, requested: string | null): Promise<StaffPrep> => {
   const db = await getDb();
-  const settings = await getSettings(db);
+  const settings = await getPrepSettings(db);
   const days = getNextOpeningDays(DAYS_AHEAD, date);
   const { day: today } = nightOf(date);
   const day = requested && (days.includes(requested) || requested === today) ? requested : (days[0] ?? today);
@@ -230,7 +230,7 @@ export type PrepSaveResult = { ok: true } | { ok: false; status: number; error: 
 export const savePrepSettings = async (body: unknown): Promise<PrepSaveResult> => {
   if (!isRecord(body)) return { ok: false, status: 400, error: 'Datos inválidos.' };
   const db = await getDb();
-  const current = await getSettings(db);
+  const current = await getPrepSettings(db);
   const read = readSettings({
     piecesPerRoll: body.piecesPerRoll ?? current.piecesPerRoll,
     levels: body.levels ?? current.levels,
@@ -295,7 +295,7 @@ export const saveNight = async (body: unknown, staff: string, date: Date): Promi
   if (body.close !== undefined) {
     if (day > today) return { ok: false, status: 400, error: 'Esa noche todavía no pasó.' };
     if (!isRecord(body.close)) return { ok: false, status: 400, error: 'Datos inválidos.' };
-    const settings = await getSettings(db);
+    const settings = await getPrepSettings(db);
     const allowed = closingIds(settings.combos);
     const made = readUnits(body.close.made, allowed);
     const leftover = readUnits(body.close.leftover, allowed);

@@ -128,7 +128,8 @@ export interface StaffStock {
 
 /** POST /api/local/stock: a purchase that came in (+), or a fix after counting (the real quantity now) */
 export type StockInput =
-  | { supply: SupplyId; kind: 'compra'; quantity: number; note?: string }
+  // With `total` (what was paid) the purchase also counts in Costos
+  | { supply: SupplyId; kind: 'compra'; quantity: number; total?: number; supplier?: string; note?: string }
   | { supply: SupplyId; kind: 'ajuste'; count: number; note: string };
 
 /** PATCH /api/local/stock */

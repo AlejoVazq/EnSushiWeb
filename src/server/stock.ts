@@ -1,3 +1,4 @@
+import { getShopDate } from '@/lib/schedule';
 import {
   SUPPLIES,
   type PackagingLine,
@@ -7,6 +8,7 @@ import {
   type SupplyId,
 } from '@/types/pedidos';
 
+import { insertPrice, isTotal, TOTAL_ERROR } from './costPrices';
 import type { Queryable } from './db';
 import { getDb } from './db';
 
@@ -66,6 +68,11 @@ const move = async (
       note,
     ]);
   }
+};
+
+/** Packaging that came in, inside the transaction that saves what it cost */
+export const addPurchase = async (tx: Queryable, supply: SupplyId, quantity: number, staff: string, note: string): Promise<void> => {
+  await move(tx, [{ supply, quantity }], 1, 'compra', null, staff, note || null);
 };
 
 /** pg parses jsonb; keep working if a driver hands it back as text */
@@ -153,7 +160,7 @@ const wholeNumber = (value: unknown, min: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= MAX_QUANTITY;
 const noteOf = (value: unknown): string => (typeof value === 'string' ? value.trim().slice(0, 120) : '');
 
-/** POST /api/local/stock: a purchase (+quantity) or a fix after counting (the real quantity now, with a reason) */
+/** POST /api/local/stock: a purchase (+quantity, with what it cost if it says so) or a fix after counting (with a reason) */
 export const loadStock = async (body: unknown, staff: string): Promise<StockWriteResult> => {
   if (typeof body !== 'object' || body === null) return { ok: false, status: 400, error: 'Datos inválidos.' };
   const record = body as Record<string, unknown>;
@@ -162,8 +169,17 @@ export const loadStock = async (body: unknown, staff: string): Promise<StockWrit
   const db = await getDb();
   if (record.kind === 'compra') {
     if (!wholeNumber(record.quantity, 1)) return { ok: false, status: 400, error: 'La cantidad va en números enteros.' };
-    const quantity = record.quantity;
-    await db.transaction((tx) => move(tx, [{ supply, quantity }], 1, 'compra', null, staff, noteOf(record.note) || null));
+    const { quantity, total } = record;
+    if (total !== undefined && !isTotal(total)) return { ok: false, status: 400, error: TOTAL_ERROR };
+    const note = noteOf(record.note);
+    const supplier = typeof record.supplier === 'string' ? record.supplier.trim().replace(/\s+/g, ' ').slice(0, 60) : '';
+    await db.transaction(async (tx) => {
+      await addPurchase(tx, supply, quantity, staff, note);
+      // With what it cost, Costos gets the price too: it's never loaded twice
+      if (total !== undefined) {
+        await insertPrice(tx, { itemId: supply, kind: 'compra', form: '', day: getShopDate(), quantity, total, supplier, note }, staff);
+      }
+    });
     return { ok: true, stock: await getStock() };
   }
   if (record.kind === 'ajuste') {
