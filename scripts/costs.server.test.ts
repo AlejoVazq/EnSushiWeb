@@ -104,6 +104,13 @@ test('packaging counts in the stock and in the costs, whichever screen it is loa
   assert.equal(await stockOf('clamshell'), 100);
 });
 
+test('packaging that was already counted in the shop only saves its price', async () => {
+  const costs = await save({ ...bought('palitos', 100, 8000), addToStock: false });
+  assert.equal(itemOf(costs, 'palitos').usableCost, 80);
+  assert.equal(itemOf(costs, 'palitos').current?.kind, 'compra');
+  assert.equal(await stockOf('palitos'), 0);
+});
+
 test('a preparation is used by the gram, and never goes inside itself', async () => {
   await save(bought('palta', 80, 80000, 'Cajón grande'));
   const guacamole = { action: 'preparacion', id: 'prep:guacamole', name: 'Guacamole', unit: 'g', makes: 1000 } as const;

@@ -355,7 +355,7 @@ const savePrice = async (body: Record<string, unknown>, staff: string, date: Dat
   await db.transaction(async (tx) => {
     await insertPrice(tx, { itemId: id, kind, form, day, quantity, total, supplier: clean(body.supplier, SUPPLIER_MAX), note }, staff);
     // Packaging bought is packaging in the shop
-    if (supply && kind === 'compra') await addPurchase(tx, supply, quantity, staff, note);
+    if (supply && kind === 'compra' && body.addToStock !== false) await addPurchase(tx, supply, quantity, staff, note);
   });
   return null;
 };

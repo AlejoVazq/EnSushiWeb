@@ -154,7 +154,7 @@ Todo esto ya está escrito y probado fuera de la app: 25 pruebas, en `docs/super
 | Recetas | Una vez, y cuando cambian | Costos → Recetas |
 | Qué rolls trae cada combo | Una vez | Adelantar → Combos (ya existe) |
 
-Comprar empaque suma al stock y guarda el precio, se cargue en Costos o en Stock: nunca dos veces.
+Comprar empaque suma al stock y guarda el precio, se cargue en Costos o en Stock: nunca dos veces. Si ya lo contaste en Stock, le sacás la marca a `Sumar al stock` y se guarda solo el precio.
 
 ## Casos que tienen que salir bien
 

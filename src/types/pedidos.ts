@@ -923,6 +923,8 @@ export type CostAction =
       total: number;
       supplier: string;
       note: string;
+      /** Packaging bought goes into the stock too, unless it was already counted there (false) */
+      addToStock?: boolean;
     }
   | { action: 'borrar-precio'; id: string }
   | { action: 'pesada'; itemId: string; form: string; day: string; steps: CostStep[]; note: string }
