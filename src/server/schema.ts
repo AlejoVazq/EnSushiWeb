@@ -295,4 +295,68 @@ export const MIGRATIONS: readonly string[] = [
     updated_at timestamptz NOT NULL DEFAULT now()
   );
   `,
+  // 20: "Costos" (only the admin): ingredients with what was paid for them and their weighings, and the recipes of what's
+  // sold. Packaging supplies use the same cost_prices, by their supply id
+  `
+  CREATE TABLE cost_items (
+    id text PRIMARY KEY,
+    name text NOT NULL,
+    unit text NOT NULL CHECK (unit IN ('g', 'ml', 'u')),
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE UNIQUE INDEX cost_items_name ON cost_items (lower(name));
+
+  CREATE TABLE cost_prices (
+    id text PRIMARY KEY,
+    -- A cost_items id, or a packaging supply's (SUPPLIES in src/types/pedidos.ts)
+    item_id text NOT NULL,
+    kind text NOT NULL CHECK (kind IN ('compra', 'precio')),
+    form text NOT NULL DEFAULT '',
+    -- "YYYY-MM-DD" in the shop's time zone
+    day text NOT NULL,
+    quantity integer NOT NULL CHECK (quantity > 0),
+    total integer NOT NULL CHECK (total > 0),
+    supplier text NOT NULL DEFAULT '',
+    note text NOT NULL DEFAULT '',
+    staff text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX cost_prices_item ON cost_prices (item_id, day DESC, created_at DESC);
+
+  CREATE TABLE cost_weighings (
+    id text PRIMARY KEY,
+    item_id text NOT NULL REFERENCES cost_items (id),
+    form text NOT NULL DEFAULT '',
+    day text NOT NULL,
+    -- CostStep[]: the first is how it came, the last what was really used
+    steps jsonb NOT NULL,
+    note text NOT NULL DEFAULT '',
+    staff text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX cost_weighings_item ON cost_weighings (item_id, day DESC, created_at DESC);
+
+  -- Recipes of the menu (id = what it makes: "sb-salmon#crudo", "roll:salmón") and preparations ("prep:…", the only
+  -- ones with a batch: unit and makes). The name is kept for when it's no longer on the menu
+  CREATE TABLE cost_recipes (
+    id text PRIMARY KEY,
+    name text NOT NULL,
+    unit text CHECK (unit IN ('g', 'ml', 'u')),
+    makes integer CHECK (makes > 0),
+    lines jsonb NOT NULL DEFAULT '[]',
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by text NOT NULL
+  );
+
+  -- What the kitchen counts goes by unit ("half an avocado"); the rest, by weight
+  INSERT INTO cost_items (id, name, unit) VALUES
+    ('salmon', 'Salmón', 'g'), ('atun', 'Atún', 'g'), ('langostino', 'Langostinos', 'g'), ('kanikama', 'Kanikama', 'g'),
+    ('palta', 'Palta', 'u'), ('mango', 'Mango', 'u'), ('philly', 'Queso philly', 'g'), ('ciboulette', 'Ciboulette (atado)', 'u'),
+    ('verdeo', 'Verdeo (atado)', 'u'), ('pepino', 'Pepino', 'u'), ('zanahoria', 'Zanahoria', 'u'),
+    ('arroz', 'Arroz para sushi', 'g'), ('vinagre', 'Vinagre de arroz', 'ml'), ('azucar', 'Azúcar', 'g'), ('sal', 'Sal', 'g'),
+    ('nori', 'Alga nori (hoja)', 'u'), ('sesamo', 'Sésamo', 'g'), ('panko', 'Panko', 'g'), ('huevo', 'Huevo', 'u'),
+    ('aceite', 'Aceite para freír', 'ml'), ('nachos', 'Nachos', 'g');
+  INSERT INTO cost_recipes (id, name, unit, updated_by) VALUES
+    ('prep:arroz', 'Arroz de sushi', 'g', 'inicio'), ('prep:guacamole', 'Guacamole', 'g', 'inicio');
+  `,
 ];
